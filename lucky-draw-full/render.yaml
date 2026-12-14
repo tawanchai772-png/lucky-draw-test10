@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: new-year-lucky-draw
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python3 app.py
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: ADMIN_PASSWORD
+        sync: false
