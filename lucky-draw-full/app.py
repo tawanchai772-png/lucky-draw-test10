@@ -58,6 +58,7 @@ REMOTE_STATE = {
     "winners": [],
     "prize_status": None,
     "spin_id": 0,
+    "cancel_id": 0,            # bumped when a spinning round is cancelled (stop button)
     "spin_started_at": 0.0,
     "data_rev": 0,             # bumped whenever back office changes winners/prizes
     "remote_last_seen": 0.0,
@@ -825,6 +826,7 @@ OPERATOR_PREFIXES = (
     "/api/remote/select-prize",
     "/api/remote/start",
     "/api/remote/close-winner",
+    "/api/remote/cancel",
     "/api/draw/",
 )
 OP_COOKIE = "ld_op"
@@ -1451,6 +1453,38 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                     return self._send_json(get_remote_snapshot())
                 finally:
                     conn.close()
+
+            if path == "/api/remote/cancel":
+                # Stop button: cancel the round that is currently spinning, WITHOUT keeping its result.
+                with REMOTE_LOCK:
+                    st = REMOTE_STATE.get("status")
+                    round_winners = list(REMOTE_STATE.get("winners") or [])
+                ids = [w.get("winner_id") for w in round_winners if w.get("winner_id")]
+                if st != "spinning" or not ids:
+                    return self._send_json(
+                        {"error": "ไม่มีรอบที่กำลังหมุนอยู่ หรือประกาศผลไปแล้ว (ถ้าประกาศแล้วให้ใช้ปุ่ม 'ไม่อยู่ / จับใหม่' แทน)"},
+                        status=409,
+                    )
+                conn = get_db_connection()
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    conn.executemany("DELETE FROM winners WHERE id = ?", [(i,) for i in ids])
+                    conn.execute("COMMIT")
+                except Exception as e:
+                    conn.execute("ROLLBACK")
+                    return self._send_json({"error": str(e)}, status=500)
+                finally:
+                    conn.close()
+                with REMOTE_LOCK:
+                    REMOTE_STATE["status"] = "ready"
+                    REMOTE_STATE["winners"] = []
+                    REMOTE_STATE["spin_candidates"] = []
+                    REMOTE_STATE["cancel_id"] = REMOTE_STATE.get("cancel_id", 0) + 1
+                refresh_remote_prize_snapshot()
+                with REMOTE_LOCK:
+                    REMOTE_STATE["version"] += 1
+                    REMOTE_STATE["updated_at"] = time.time()
+                return self._send_json(get_remote_snapshot())
 
             if path == "/api/remote/close-winner":
                 body = self._read_json_body()

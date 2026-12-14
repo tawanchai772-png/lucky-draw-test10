@@ -1752,3 +1752,24 @@ body.theme-christmas::after {
   body.theme-christmas::before,
   body.theme-christmas::after { animation: none; }
 }
+
+
+/* ==================== Winner overlay buttons: tidy grid that fits the screen ==================== */
+.winner-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  width: min(980px, 94vw);
+  margin: 28px auto 0;
+}
+.winner-actions .btn {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+}
+@media (max-width: 640px) {
+  .winner-actions { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .winner-actions .btn { min-width: 0; padding: 11px 8px; font-size: 0.88rem; }
+}
+.spin-stop-wrap { margin-top: 18px; display: flex; justify-content: center; }

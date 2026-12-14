@@ -1139,18 +1139,7 @@ function renderPreviewPerson(person) {
     fnEl.textContent = person.full_name;
     document.getElementById("drawRole").textContent = formatPersonSubtitle(person);
 
-    const chips = [];
-    if (person.employee_id) chips.push(`<span class="meta-chip">รหัส: ${escapeHtml(person.employee_id)}</span>`);
-    if (person.extra_data) {
-      let extraShown = 0;
-      for (const [k, v] of Object.entries(person.extra_data)) {
-        if (v && extraShown < 3 && ![person.full_name, person.position, person.department, person.employee_id].includes(v)) {
-          chips.push(`<span class="meta-chip">${escapeHtml(k)}: ${escapeHtml(v)}</span>`);
-          extraShown++;
-        }
-      }
-    }
-    document.getElementById("drawMetaChips").innerHTML = chips.join("");
+    document.getElementById("drawMetaChips").innerHTML = "";  // extra columns are not shown while spinning
     wrap.classList.remove("fade-swap");
   }, 220);
 }
@@ -1159,20 +1148,33 @@ function renderPreviewPerson(person) {
  * PART 1: Animation Preview (does NOT determine winner, does NOT mutate DB)
  * Each eligible participant is displayed for the configured duration (2/4/6/8s, default 4s).
  */
-function cancelLuckyDrawMidway() {
+async function cancelLuckyDrawMidway() {
   if (!appState.isDrawing) return;
-  appState.pendingWinner = null;
+  const btn = document.getElementById("btnStopAndPick");
+  if (btn) btn.disabled = true;
+  try {
+    const snap = await apiFetch("/api/remote/cancel", { method: "POST" });
+    remoteSync.lastCancelId = snap.cancel_id;
+    await onSpinCancelledOnProjector();
+  } catch (err) {
+    if (btn) btn.disabled = false;
+    showToast(err.message, true);
+  }
+}
+
+async function onSpinCancelledOnProjector() {
   stopDrawTimers();
-  document.getElementById("btnStopAndPick").classList.add("hidden");
-  document.getElementById("btnStartDraw").classList.remove("hidden");
-  document.getElementById("drawBatchWrap")?.classList.remove("hidden");
-  document.getElementById("btnBackToPrizes").disabled = false;
-  document.getElementById("drawPhaseLabel").textContent = "ยกเลิกการสุ่มกลางคันแล้ว (ไม่มีการบันทึกผล)";
-  document.getElementById("drawAvatar").src = (appState.currentPrize && appState.currentPrize.image_path) ? appState.currentPrize.image_path : DEFAULT_PRIZE_IMG;
-  document.getElementById("drawFullName").textContent = "พร้อมสำหรับการสุ่ม";
-  document.getElementById("drawRole").textContent = "กด START เพื่อเริ่มสุ่มใหม่อีกครั้ง";
-  document.getElementById("drawMetaChips").innerHTML = "";
-  showToast("ยกเลิกการสุ่มกลางคัน — ระบบไม่ได้บันทึกผลรางวัล");
+  appState.isDrawing = false;
+  const btn = document.getElementById("btnStopAndPick");
+  if (btn) {
+    btn.classList.add("hidden");
+    btn.disabled = false;
+  }
+  showToast("🛑 หยุดการสุ่มรอบนี้แล้ว (ไม่บันทึกผล)");
+  try {
+    await Promise.all([loadWinners(), loadPrizes()]);
+  } catch (_) {}
+  if (appState.currentPrize) await selectPrizeForDraw(appState.currentPrize.id, true);
 }
 
 async function startLuckyDraw() {
@@ -2011,6 +2013,7 @@ const remoteSync = {
   lastSpinId: 0,
   lastVersion: 0,
   lastDataRev: null,
+  lastCancelId: null,
   remoteSpinTimer: null,
   remoteSpinActive: false,
   lastSnapshot: null,
@@ -2173,6 +2176,17 @@ function handlePresentationRemoteSnapshot(snap) {
     if (!isFirst) refreshAfterBackOfficeChange();
   }
 
+  if (typeof snap.cancel_id === "number" && snap.cancel_id !== remoteSync.lastCancelId) {
+    const firstCancelSeen = remoteSync.lastCancelId === null;
+    remoteSync.lastCancelId = snap.cancel_id;
+    if (!firstCancelSeen) {
+      remoteSync.lastVersion = snap.version;
+      remoteSync.lastSnapshot = snap;
+      onSpinCancelledOnProjector();
+      return;
+    }
+  }
+
   if (snap.status === "spinning" && snap.spin_id && snap.spin_id !== remoteSync.lastSpinId) {
     remoteSync.lastSpinId = snap.spin_id;
     remoteSync.lastVersion = snap.version;
@@ -2243,7 +2257,11 @@ function runSyncedPresentationSpin(snap) {
   appState.isDrawing = true;
   document.getElementById("btnStartDraw")?.classList.add("hidden");
   document.getElementById("drawBatchWrap")?.classList.add("hidden");
-  document.getElementById("btnStopAndPick")?.classList.add("hidden");
+  const stopBtn = document.getElementById("btnStopAndPick");
+  if (stopBtn) {
+    stopBtn.disabled = false;
+    stopBtn.classList.remove("hidden");
+  }
   const backBtn = document.getElementById("btnBackToPrizes");
   if (backBtn) backBtn.disabled = true;
 
@@ -2268,6 +2286,7 @@ function runSyncedPresentationSpin(snap) {
     if (step < delays.length) {
       appState.drawAutoTimer = setTimeout(runStep, delay);
     } else {
+      document.getElementById("btnStopAndPick")?.classList.add("hidden");
       document.getElementById("drawPhaseLabel").textContent = `🎯 หยุดที่: ${winners[0].full_name} — กำลังประกาศผล!`;
       appState.drawAutoTimer = setTimeout(async () => {
         appState.isDrawing = false;
@@ -2321,9 +2340,36 @@ async function initRemoteMode() {
   startRemoteSubscription(handleMobileRemoteSnapshot);
 }
 
+async function remoteCancelSpin() {
+  const btn = document.getElementById("remoteCancelBtn");
+  if (btn) btn.disabled = true;
+  try {
+    const snap = await apiFetch("/api/remote/cancel", { method: "POST" });
+    remoteSync.lastCancelId = snap.cancel_id;
+    clearTimeout(remoteSync.remoteSpinTimer);
+    remoteSync.remoteSpinActive = false;
+    showToast("🛑 หยุดการสุ่มรอบนี้แล้ว (ไม่บันทึกผล)");
+    handleMobileRemoteSnapshot(snap);
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function handleMobileRemoteSnapshot(snap) {
   if (!snap) return;
   remoteSync.lastSnapshot = snap;
+
+  if (typeof snap.cancel_id === "number" && snap.cancel_id !== remoteSync.lastCancelId) {
+    const firstCancelSeen = remoteSync.lastCancelId === null;
+    remoteSync.lastCancelId = snap.cancel_id;
+    if (!firstCancelSeen) {
+      clearTimeout(remoteSync.remoteSpinTimer);
+      remoteSync.remoteSpinActive = false;
+      showToast("🛑 หยุดการสุ่มรอบนี้แล้ว (ไม่บันทึกผล)");
+    }
+  }
 
   if (snap.status === "spinning" && snap.spin_id && snap.spin_id !== remoteSync.lastSpinId) {
     remoteSync.lastSpinId = snap.spin_id;
