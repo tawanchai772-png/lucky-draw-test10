@@ -21,12 +21,27 @@ const DEFAULT_PRIZE_IMG = "data:image/svg+xml;utf8," + encodeURIComponent(
     );
 
 /* -------------------- PHONE-REMOTE PIN -------------------- */
-// Any request answered with {need_pin:true} (start / select prize / close winner / redraw) opens the PIN box.
+function isPhoneRemoteClient() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("mode") === "remote") return true;
+  const el = document.getElementById("remoteControlMode");
+  return !!(el && !el.classList.contains("hidden"));
+}
+
+// Phone remote requests carry X-Remote-Client: phone; 401 {need_pin:true} opens the PIN box only on the phone.
 (function installPinInterceptor() {
   const origFetch = window.fetch.bind(window);
-  window.fetch = async (...args) => {
-    const res = await origFetch(...args);
-    if (res.status === 401) {
+  window.fetch = async (input, init) => {
+    const opts = init ? { ...init } : {};
+    if (isPhoneRemoteClient() && typeof input === "string" && input.startsWith("/api/")) {
+      const headers = new Headers(opts.headers || {});
+      if (!headers.has("X-Remote-Client")) {
+        headers.set("X-Remote-Client", "phone");
+      }
+      opts.headers = headers;
+    }
+    const res = await origFetch(input, opts);
+    if (res.status === 401 && isPhoneRemoteClient()) {
       try {
         const d = await res.clone().json();
         if (d && d.need_pin) openPinModal();
@@ -274,7 +289,8 @@ async function apiFetch(url, options = {}) {
       if (res.status === 401 && data.need_login) {
         appState.auth.authenticated = false;
         updateAuthUI();
-        openLoginModal();
+        const inPres = !document.getElementById("presentationMode")?.classList.contains("hidden");
+        if (!inPres) openLoginModal();
       }
       throw new Error(data.error || `HTTP ${res.status}`);
     }
@@ -1530,11 +1546,14 @@ function renderPresentationWinners() {
     return list
       .map((w) => {
         const sub = formatPersonSubtitle(w);
+        const notRecTag = (w.claim_status || "pending") === "not_received"
+          ? ` <span class="pres-not-received-tag">ยังไม่ได้มารับ</span>`
+          : "";
         return `
         <div class="pres-side-item">
           <img src="${escapeHtml(avatarUrl(w.photo_path))}" onerror="this.src='${DEFAULT_AVATAR}'" alt="" />
           <div style="min-width:0;flex:1;">
-            <div class="pres-side-name">${escapeHtml(w.full_name)}</div>
+            <div class="pres-side-name">${escapeHtml(w.full_name)}${notRecTag}</div>
             <div class="pres-side-prize">${escapeHtml(w.prize_name)}</div>
             ${sub ? `<div class="pres-side-sub">${escapeHtml(sub)}</div>` : ""}
           </div>
@@ -1547,9 +1566,54 @@ function renderPresentationWinners() {
   normalEl.innerHTML = renderItems(normals, "ยังไม่มีรายชื่อผู้โชคดี");
 }
 
+function renderHistoryClaimSummary() {
+  const box = document.getElementById("historyClaimSummary");
+  if (!box) return;
+  const active = (appState.winners || []).filter((w) => w.status !== "absent");
+  if (!active.length) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  const byPrize = new Map();
+  for (const w of active) {
+    const key = w.prize_name || "รางวัล";
+    if (!byPrize.has(key)) {
+      byPrize.set(key, { name: key, type: w.prize_type, received: 0, not_received: 0, pending: 0 });
+    }
+    const item = byPrize.get(key);
+    const c = w.claim_status || "pending";
+    if (c === "received") item.received++;
+    else if (c === "not_received") item.not_received++;
+    else item.pending++;
+  }
+  box.classList.remove("hidden");
+  box.innerHTML = Array.from(byPrize.values())
+    .map((p) => `
+      <div class="claim-summary-card" onclick="filterHistoryByPrize('${escapeHtml(p.name).replace(/'/g, "\'")}')" title="คลิกเพื่อกรองดูเฉพาะรางวัลนี้">
+        <div class="claim-summary-title">${p.type === "grand" ? "👑 " : "🎁 "}${escapeHtml(p.name)}</div>
+        <div class="claim-summary-counts">
+          <span style="color:#16a34a;">รับแล้ว ${p.received}</span> /
+          <span style="color:#dc2626;">ยังไม่มารับ ${p.not_received}</span> /
+          <span style="color:#d97706;">รอ ${p.pending}</span>
+        </div>
+      </div>
+    `)
+    .join("");
+}
+
+function filterHistoryByPrize(prizeName) {
+  const inp = document.getElementById("historySearch");
+  if (inp) {
+    inp.value = inp.value === prizeName ? "" : prizeName;
+    renderWinnersTable();
+  }
+}
+
 function renderWinnersTable() {
   const tbody = document.getElementById("historyTbody");
   renderPresentationWinners();
+  renderHistoryClaimSummary();
   const list = getFilteredHistoryWinners();
   if (!list.length) {
     tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:30px;">${
@@ -1610,9 +1674,9 @@ async function setClaimStatus(winnerId, status) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ claim_status: next }),
     });
-    await loadWinners();
+    await Promise.all([loadWinners(), loadPrizes()]);
     const name = w ? w.full_name : "ผู้ได้รับรางวัล";
-    if (next === "received") showToast(`✅ ${name} รับของรางวัลแล้ว (นำรายชื่อออกจากจอโปรเจกเตอร์แล้ว)`);
+    if (next === "received") showToast(`✅ ${name} รับของรางวัลแล้ว (นำรายชื่อออกจากจอโปรเจกเตอร์และคืนสิทธิ์เข้ากองสุ่มแล้ว)`);
     else if (next === "not_received") showToast(`❌ ${name} ยังไม่ได้รับของรางวัล`);
     else showToast(`ยกเลิกสถานะการรับของรางวัลของ ${name} แล้ว`);
   } catch (err) {

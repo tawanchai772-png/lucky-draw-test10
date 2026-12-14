@@ -784,14 +784,18 @@ def get_eligible_participants(conn: sqlite3.Connection, prize_id: int, prize_typ
     """
     won_names = {
         (r["full_name"] or "").strip().lower()
-        for r in conn.execute("SELECT full_name FROM winners").fetchall()
+        for r in conn.execute(
+            "SELECT full_name FROM winners WHERE COALESCE(claim_status, 'pending') != 'received'"
+        ).fetchall()
         if (r["full_name"] or "").strip()
     }
     rows = conn.execute(
         """
         SELECT p.* FROM participants p
         WHERE NOT EXISTS (
-            SELECT 1 FROM winners w WHERE w.participant_id = p.id
+            SELECT 1 FROM winners w
+            WHERE w.participant_id = p.id
+              AND COALESCE(w.claim_status, 'pending') != 'received'
         )
         ORDER BY p.id ASC
         """
@@ -900,6 +904,9 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
 
     def _deny_if_not_operator(self, method: str, path: str) -> bool:
         if method != "POST" or not path.startswith(OPERATOR_PREFIXES):
+            return False
+        remote_client = (self.headers.get("X-Remote-Client") or "").strip().lower()
+        if remote_client != "phone":
             return False
         if self._is_operator():
             return False
