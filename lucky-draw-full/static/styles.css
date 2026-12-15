@@ -2074,3 +2074,29 @@ body.theme-christmas::after {
   justify-content: center;
   white-space: nowrap;
 }
+
+
+/* Unclaimed Batch Selection & Slim Side-List Scrollbar */
+.unclaimed-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.unclaimed-chk {
+  width: 18px;
+  height: 18px;
+  accent-color: #eab308;
+  cursor: pointer;
+}
+#presentationMode .pres-side-list {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 215, 0, 0.25) transparent;
+}
+#presentationMode .pres-side-list::-webkit-scrollbar {
+  width: 5px;
+}
+#presentationMode .pres-side-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 215, 0, 0.28);
+  border-radius: 999px;
+}

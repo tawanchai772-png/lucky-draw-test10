@@ -971,7 +971,10 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
             return False
         if method == "GET":
             return any(path == p or path.startswith(p + "/") or path.startswith(p + "?") for p in PROTECTED_READ_PATHS)
-        if method == "POST" and path.startswith("/api/winners/") and path.endswith("/claim"):
+        if method == "POST" and (
+            path == "/api/winners/claim-batch"
+            or (path.startswith("/api/winners/") and path.endswith("/claim"))
+        ):
             return False
         return not path.startswith(PUBLIC_WRITE_PREFIXES)
 
@@ -2092,6 +2095,35 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 finally:
                     DRAW_LOCK.release()
                 return self._send_json(resp_data, status=resp_status)
+
+            if path == "/api/winners/claim-batch":
+                body = self._read_json_body()
+                raw_ids = body.get("winner_ids") or []
+                claim = (body.get("claim_status") or "received").strip()
+                if claim not in ("pending", "received", "not_received"):
+                    return self._send_json({"error": "สถานะการรับของรางวัลไม่ถูกต้อง"}, status=400)
+                ids = []
+                for x in raw_ids:
+                    try:
+                        ids.append(int(x))
+                    except Exception:
+                        pass
+                if not ids:
+                    return self._send_json({"error": "กรุณาเลือกรายชื่ออย่างน้อย 1 รายการ"}, status=400)
+                conn = get_db_connection()
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    placeholders = ",".join("?" for _ in ids)
+                    cur = conn.execute(
+                        f"UPDATE winners SET claim_status = ? WHERE id IN ({placeholders})",
+                        [claim] + ids,
+                    )
+                    updated = cur.rowcount
+                    conn.execute("COMMIT")
+                finally:
+                    conn.close()
+                bump_data_rev()
+                return self._send_json({"status": "saved", "updated": updated, "claim_status": claim, "timestamp": now_iso()})
 
             if path.startswith("/api/winners/") and path.endswith("/claim"):
                 wid = int(path.split("/")[-2])

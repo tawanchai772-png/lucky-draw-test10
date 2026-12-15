@@ -2815,7 +2815,7 @@ async function openUnclaimedModal() {
   if (tbl) tbl.classList.remove("hidden");
   if (emptyEl) emptyEl.classList.add("hidden");
   const tbody = document.getElementById("unclaimedTableBody");
-  if (tbody) tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:28px;color:var(--text-muted);">กำลังโหลดข้อมูล...</td></tr>`;
+  if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:28px;color:var(--text-muted);">กำลังโหลดข้อมูล...</td></tr>`;
   try {
     await Promise.all([loadWinners(), loadPrizes()]);
   } catch (_) {}
@@ -2855,12 +2855,20 @@ function renderUnclaimedTable() {
 
   const countEl = document.getElementById("unclaimedModalCount");
   if (countEl) countEl.textContent = `${rows.length} คน`;
+  const allCntEl = document.getElementById("unclaimedAllCount");
+  if (allCntEl) allCntEl.textContent = String(rows.length);
+  const allBtn = document.getElementById("unclaimedConfirmAllBtn");
+  if (allBtn) allBtn.disabled = rows.length === 0;
+  const selectAllChk = document.getElementById("unclaimedSelectAll");
+  if (selectAllChk) selectAllChk.checked = false;
+
   const tbl = document.getElementById("unclaimedTable");
 
   if (!rows.length) {
     tbody.innerHTML = "";
     if (tbl) tbl.classList.add("hidden");
     if (emptyEl) emptyEl.classList.remove("hidden");
+    updateUnclaimedSelectionUI();
     return;
   }
   if (tbl) tbl.classList.remove("hidden");
@@ -2883,8 +2891,11 @@ function renderUnclaimedTable() {
 
       return `
       <tr>
+        <td style="text-align:center;">
+          <input type="checkbox" class="unclaimed-chk unclaimed-row-chk" value="${w.id}" onchange="updateUnclaimedSelectionUI()" />
+        </td>
         <td>
-          <div class="unclaimed-cell-flex">
+          <div class="unclaimed-cell-flex" style="cursor:pointer;" onclick="toggleRowUnclaimedChk(${w.id})">
             <img class="unclaimed-avatar" src="${escapeHtml(avatarUrl(w.photo_path))}" onerror="this.src='${DEFAULT_AVATAR}'" alt="" />
             <div>
               <div class="unclaimed-title">${escapeHtml(w.full_name)}</div>
@@ -2904,11 +2915,12 @@ function renderUnclaimedTable() {
         </td>
         <td style="text-align:center;">${statusHtml}</td>
         <td style="text-align:center;">
-          <button class="btn btn-gold btn-sm" style="min-width:96px;font-weight:700;" onclick="confirmUnclaimedPickup(${w.id}, this)">✅ ยืนยัน</button>
+          <button class="btn btn-gold btn-sm" style="min-width:92px;font-weight:700;" onclick="confirmUnclaimedPickup(${w.id}, this)">✅ ยืนยัน</button>
         </td>
       </tr>`;
     })
     .join("");
+  updateUnclaimedSelectionUI();
 }
 
 async function confirmUnclaimedPickup(winnerId, btnEl) {
@@ -2935,3 +2947,139 @@ async function confirmUnclaimedPickup(winnerId, btnEl) {
     showToast(err.message || "บันทึกไม่สำเร็จ", true);
   }
 }
+
+
+function toggleRowUnclaimedChk(winnerId) {
+  const chk = document.querySelector(`.unclaimed-row-chk[value="${winnerId}"]`);
+  if (chk) {
+    chk.checked = !chk.checked;
+    updateUnclaimedSelectionUI();
+  }
+}
+
+function toggleAllUnclaimedCheckboxes(checked) {
+  document.querySelectorAll(".unclaimed-row-chk").forEach((c) => {
+    c.checked = !!checked;
+  });
+  updateUnclaimedSelectionUI();
+}
+
+function updateUnclaimedSelectionUI() {
+  const chks = Array.from(document.querySelectorAll(".unclaimed-row-chk"));
+  const checkedCount = chks.filter((c) => c.checked).length;
+  const selCntEl = document.getElementById("unclaimedSelectedCount");
+  const selBtn = document.getElementById("unclaimedConfirmSelectedBtn");
+  const allChk = document.getElementById("unclaimedSelectAll");
+  if (selCntEl) selCntEl.textContent = String(checkedCount);
+  if (selBtn) {
+    selBtn.disabled = checkedCount === 0;
+    selBtn.classList.toggle("btn-gold", checkedCount > 0);
+    selBtn.classList.toggle("btn-outline", checkedCount === 0);
+  }
+  if (allChk) {
+    allChk.checked = chks.length > 0 && checkedCount === chks.length;
+  }
+}
+
+async function confirmBatchUnclaimed(winnerIds, btnEl, defaultLabel) {
+  if (!winnerIds.length) return;
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "กำลังบันทึก...";
+  }
+  try {
+    await apiFetch("/api/winners/claim-batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ winner_ids: winnerIds, claim_status: "received" }),
+    });
+    await Promise.all([loadWinners(), loadPrizes()]);
+    renderPresentationWinners();
+    renderPresentationPrizes();
+    renderUnclaimedTable();
+    showToast(`✅ ยืนยันการรับรางวัล ${winnerIds.length} รายการเรียบร้อยแล้ว`);
+  } catch (err) {
+    showToast(err.message || "บันทึกไม่สำเร็จ", true);
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = defaultLabel;
+      updateUnclaimedSelectionUI();
+    }
+  }
+}
+
+function confirmSelectedUnclaimed() {
+  const ids = Array.from(document.querySelectorAll(".unclaimed-row-chk:checked"))
+    .map((c) => Number(c.value))
+    .filter(Boolean);
+  if (!ids.length) return;
+  const btn = document.getElementById("unclaimedConfirmSelectedBtn");
+  confirmBatchUnclaimed(ids, btn, `☑️ ยืนยันที่เลือก (<span id="unclaimedSelectedCount">0</span>)`);
+}
+
+function confirmAllUnclaimed() {
+  const ids = Array.from(document.querySelectorAll(".unclaimed-row-chk"))
+    .map((c) => Number(c.value))
+    .filter(Boolean);
+  if (!ids.length) return;
+  const btn = document.getElementById("unclaimedConfirmAllBtn");
+  confirmBatchUnclaimed(ids, btn, `✅ ยืนยันทั้งหมด (<span id="unclaimedAllCount">${ids.length}</span>)`);
+}
+
+/* -------------------- AUTO-SCROLL WINNER SIDEBARS -------------------- */
+(function initPresentationSideAutoScroll() {
+  const state = new Map();
+  let rafId = null;
+  let lastTs = 0;
+
+  function setupList(el) {
+    if (!el || state.has(el)) return;
+    const st = { acc: 0, pausedUntil: 0, hovering: false };
+    el.addEventListener("mouseenter", () => { st.hovering = true; });
+    el.addEventListener("mouseleave", () => { st.hovering = false; st.acc = el.scrollTop; });
+    el.addEventListener("touchstart", () => { st.hovering = true; }, { passive: true });
+    el.addEventListener("touchend", () => { st.hovering = false; st.acc = el.scrollTop; }, { passive: true });
+    state.set(el, st);
+  }
+
+  function step(ts) {
+    const presEl = document.getElementById("presentationMode");
+    const isVisible = presEl && !presEl.classList.contains("hidden");
+    const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0.016;
+    lastTs = ts;
+
+    if (isVisible) {
+      ["presGrandWinnersList", "presNormalWinnersList"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        setupList(el);
+        const st = state.get(el);
+        const maxScroll = el.scrollHeight - el.clientHeight;
+        if (maxScroll <= 6) {
+          st.acc = 0;
+          return;
+        }
+        if (st.hovering || ts < st.pausedUntil) {
+          st.acc = el.scrollTop;
+          return;
+        }
+        // Smooth ~26 px/sec upward scroll
+        st.acc += 26 * dt;
+        if (st.acc >= maxScroll) {
+          el.scrollTop = maxScroll;
+          st.acc = 0;
+          st.pausedUntil = ts + 1800; // pause at bottom before looping
+          setTimeout(() => {
+            if (!st.hovering) el.scrollTop = 0;
+          }, 1400);
+        } else {
+          el.scrollTop = st.acc;
+        }
+      });
+    }
+    rafId = requestAnimationFrame(step);
+  }
+
+  if (!rafId) rafId = requestAnimationFrame(step);
+})();

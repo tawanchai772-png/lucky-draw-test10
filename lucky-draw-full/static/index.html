@@ -499,15 +499,20 @@
       </div>
       <div class="unclaimed-toolbar">
         <input type="search" id="unclaimedSearch" name="unclaimed_filter_q" autocomplete="off" class="unclaimed-search-input" placeholder="🔍 ค้นหาชื่อ, รหัสพนักงาน, แผนก หรือชื่อรางวัล..." oninput="renderUnclaimedTable()" />
+        <div class="unclaimed-batch-actions">
+          <button type="button" id="unclaimedConfirmSelectedBtn" class="btn btn-outline btn-sm" onclick="confirmSelectedUnclaimed()" disabled>☑️ ยืนยันที่เลือก (<span id="unclaimedSelectedCount">0</span>)</button>
+          <button type="button" id="unclaimedConfirmAllBtn" class="btn btn-gold btn-sm" onclick="confirmAllUnclaimed()">✅ ยืนยันทั้งหมด (<span id="unclaimedAllCount">0</span>)</button>
+        </div>
       </div>
       <div class="unclaimed-table-wrap">
         <table id="unclaimedTable" class="unclaimed-table">
           <thead>
             <tr>
-              <th style="width:36%;">ผู้โชคดี</th>
-              <th style="width:34%;">ของรางวัล</th>
-              <th style="width:16%;text-align:center;">สถานะ</th>
-              <th style="width:14%;text-align:center;">จัดการ</th>
+              <th style="width:44px;text-align:center;"><input type="checkbox" id="unclaimedSelectAll" class="unclaimed-chk" onchange="toggleAllUnclaimedCheckboxes(this.checked)" title="เลือกทั้งหมด" /></th>
+              <th style="width:35%;">ผู้โชคดี</th>
+              <th style="width:33%;">ของรางวัล</th>
+              <th style="width:15%;text-align:center;">สถานะ</th>
+              <th style="width:13%;text-align:center;">จัดการ</th>
             </tr>
           </thead>
           <tbody id="unclaimedTableBody"></tbody>
