@@ -971,6 +971,8 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
             return False
         if method == "GET":
             return any(path == p or path.startswith(p + "/") or path.startswith(p + "?") for p in PROTECTED_READ_PATHS)
+        if method == "POST" and path.startswith("/api/winners/") and path.endswith("/claim"):
+            return False
         return not path.startswith(PUBLIC_WRITE_PREFIXES)
 
     def _deny_if_not_admin(self, method: str, path: str) -> bool:
@@ -1256,6 +1258,15 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 prize_id = (qs.get("prize_id", [""])[0] or "").strip()
                 conn = get_db_connection()
                 try:
+                    prize_rows = conn.execute("SELECT id, image_path, quantity, initial_quantity FROM prizes").fetchall()
+                    prize_meta = {
+                        pr["id"]: {
+                            "image_path": pr["image_path"] or "",
+                            "quantity": pr["quantity"],
+                            "initial_quantity": pr["initial_quantity"],
+                        }
+                        for pr in prize_rows
+                    }
                     rows = conn.execute("SELECT * FROM winners ORDER BY id DESC").fetchall()
                     winners = []
                     for r in rows:
@@ -1281,6 +1292,8 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                             "participant_id": r["participant_id"],
                             "prize_name": r["prize_name"],
                             "prize_type": r["prize_type"],
+                            "prize_image": prize_meta.get(r["prize_id"], {}).get("image_path", ""),
+                            "prize_quantity": prize_meta.get(r["prize_id"], {}).get("initial_quantity") or prize_meta.get(r["prize_id"], {}).get("quantity") or 0,
                             "employee_id": r["employee_id"] or "",
                             "full_name": r["full_name"],
                             "position": r["position"] or "",

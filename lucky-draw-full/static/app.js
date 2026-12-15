@@ -1538,14 +1538,18 @@ function renderPresentationWinners() {
 
   if (grandCnt) grandCnt.textContent = String(grands.length);
   if (normalCnt) normalCnt.textContent = String(normals.length);
+  const unclaimedBadge = document.getElementById("presUnclaimedBadge");
+  if (unclaimedBadge) unclaimedBadge.textContent = String(active.length);
 
   const renderItems = (list, emptyText) => {
     if (!list.length) {
-      return `<div style="text-align:center;color:var(--text-muted);font-size:0.85rem;padding:18px 8px;">${emptyText}</div>`;
+      return `<div style="text-align:center;color:var(--text-muted);font-size:0.95rem;padding:22px 10px;">${emptyText}</div>`;
     }
     return list
       .map((w) => {
         const sub = formatPersonSubtitle(w);
+        const emp = w.employee_id ? `รหัส: ${w.employee_id}` : "";
+        const details = [emp, sub].filter(Boolean).join(" • ");
         const notRecTag = (w.claim_status || "pending") === "not_received"
           ? ` <span class="pres-not-received-tag">ยังไม่ได้มารับ</span>`
           : "";
@@ -1554,8 +1558,8 @@ function renderPresentationWinners() {
           <img src="${escapeHtml(avatarUrl(w.photo_path))}" onerror="this.src='${DEFAULT_AVATAR}'" alt="" />
           <div style="min-width:0;flex:1;">
             <div class="pres-side-name">${escapeHtml(w.full_name)}${notRecTag}</div>
-            <div class="pres-side-prize">${escapeHtml(w.prize_name)}</div>
-            ${sub ? `<div class="pres-side-sub">${escapeHtml(sub)}</div>` : ""}
+            <div class="pres-side-prize">🎁 ${escapeHtml(w.prize_name)}</div>
+            ${details ? `<div class="pres-side-sub">${escapeHtml(details)}</div>` : ""}
           </div>
         </div>`;
       })
@@ -2791,4 +2795,125 @@ async function scanQrFrameLoop() {
     }
   }
   qrScannerState.rafId = requestAnimationFrame(scanQrFrameLoop);
+}
+
+/* -------------------- UNCLAIMED WINNERS MODAL (PRESENTATION NAVBAR) -------------------- */
+let unclaimedFilterMode = "all";
+
+async function openUnclaimedModal() {
+  openModal("unclaimedModal");
+  const tbody = document.getElementById("unclaimedTableBody");
+  if (tbody) tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">กำลังโหลดข้อมูล...</td></tr>`;
+  try {
+    await Promise.all([loadWinners(), loadPrizes()]);
+  } catch (_) {}
+  renderUnclaimedTable();
+}
+
+function setUnclaimedFilter(mode) {
+  unclaimedFilterMode = mode || "all";
+  document.querySelectorAll("[data-ufilter]").forEach((btn) => {
+    const active = btn.dataset.ufilter === unclaimedFilterMode;
+    btn.classList.toggle("btn-gold", active);
+    btn.classList.toggle("btn-outline", !active);
+  });
+  renderUnclaimedTable();
+}
+
+function renderUnclaimedTable() {
+  const tbody = document.getElementById("unclaimedTableBody");
+  const emptyEl = document.getElementById("unclaimedEmptyState");
+  if (!tbody) return;
+
+  const q = (document.getElementById("unclaimedSearch")?.value || "").trim().toLowerCase();
+  const prizeMap = new Map((appState.prizes || []).map((p) => [p.id, p]));
+
+  const rows = (appState.winners || []).filter((w) => {
+    if (w.status === "absent") return false;
+    const cs = w.claim_status || "pending";
+    if (cs === "received") return false;
+    if (unclaimedFilterMode === "not_received" && cs !== "not_received") return false;
+    if (unclaimedFilterMode === "pending" && cs !== "pending") return false;
+    if (q) {
+      const hay = `${w.full_name || ""} ${w.employee_id || ""} ${w.position || ""} ${w.department || ""} ${w.prize_name || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!rows.length) {
+    tbody.innerHTML = "";
+    if (emptyEl) emptyEl.classList.remove("hidden");
+    return;
+  }
+  if (emptyEl) emptyEl.classList.add("hidden");
+
+  tbody.innerHTML = rows
+    .map((w) => {
+      const pObj = prizeMap.get(w.prize_id) || {};
+      const prizeImg = w.prize_image || pObj.image_path || "";
+      const prizeImgUrl = prizeImg ? prizeImg : DEFAULT_PRIZE_IMG;
+      const prizeDesc = w.prize_description || pObj.description || "";
+      const cs = w.claim_status || "pending";
+      const statusHtml =
+        cs === "not_received"
+          ? `<span class="badge badge-red">📦 ยังไม่ได้มารับ</span>`
+          : `<span class="badge" style="background:rgba(245,158,11,0.18);color:#fbbf24;border:1px solid rgba(245,158,11,0.45);">⏳ รอรับรางวัล</span>`;
+      const personSub = [w.employee_id ? `รหัส: ${w.employee_id}` : "", formatPersonSubtitle(w)].filter(Boolean).join(" • ");
+      const prizeTypeText = w.prize_type === "grand" ? "👑 รางวัลใหญ่" : "🎁 รางวัลธรรมดา";
+      const wonTime = w.won_at ? formatDateTime(w.won_at) : "";
+
+      return `
+      <tr>
+        <td>
+          <div class="unclaimed-cell-flex">
+            <img class="unclaimed-avatar" src="${escapeHtml(avatarUrl(w.photo_path))}" onerror="this.src='${DEFAULT_AVATAR}'" alt="" />
+            <div>
+              <div class="unclaimed-title">${escapeHtml(w.full_name)}</div>
+              ${personSub ? `<div class="unclaimed-meta">${escapeHtml(personSub)}</div>` : ""}
+              ${wonTime ? `<div class="unclaimed-meta" style="opacity:0.75;">สุ่มเมื่อ: ${escapeHtml(wonTime)}</div>` : ""}
+            </div>
+          </div>
+        </td>
+        <td>
+          <div class="unclaimed-cell-flex">
+            <img class="unclaimed-prize-img" src="${escapeHtml(prizeImgUrl)}" onerror="this.src='${DEFAULT_PRIZE_IMG}'" alt="" />
+            <div>
+              <div class="unclaimed-title" style="color:var(--gold-bright);">${escapeHtml(w.prize_name)}</div>
+              <div class="unclaimed-meta">${prizeTypeText}${prizeDesc ? ` • ${escapeHtml(prizeDesc)}` : ""}</div>
+            </div>
+          </div>
+        </td>
+        <td>${statusHtml}</td>
+        <td style="text-align:center;">
+          <button class="btn btn-gold btn-sm" onclick="confirmUnclaimedPickup(${w.id}, this)">✅ ยืนยันรับรางวัลแล้ว</button>
+        </td>
+      </tr>`;
+    })
+    .join("");
+}
+
+async function confirmUnclaimedPickup(winnerId, btnEl) {
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "กำลังบันทึก...";
+  }
+  try {
+    await apiFetch(`/api/winners/${winnerId}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ claim_status: "received" }),
+    });
+    await Promise.all([loadWinners(), loadPrizes()]);
+    renderPresentationWinners();
+    renderPresentationPrizes();
+    renderUnclaimedTable();
+    showToast("✅ ยืนยันการรับรางวัลและบันทึกลงฐานข้อมูลแล้ว");
+  } catch (err) {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = "✅ ยืนยันรับรางวัลแล้ว";
+    }
+    showToast(err.message || "บันทึกไม่สำเร็จ", true);
+  }
 }

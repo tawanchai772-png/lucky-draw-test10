@@ -89,7 +89,8 @@
         </div>
         <div class="topbar-group">
           <button class="btn btn-scan-lens btn-sm" onclick="openQrScannerModal()">📷 สแกน QR</button>
-          <button class="btn btn-remote-ctrl btn-sm" onclick="openRemoteQrModal()">📱 รีโมทมือถือ</button>
+          <button id="presUnclaimedBtn" class="btn btn-outline btn-sm" onclick="openUnclaimedModal()">📦 ยังไม่ได้มารับ <span id="presUnclaimedBadge" class="badge badge-red" style="margin-left:4px;">0</span></button>
+        <button class="btn btn-remote-ctrl btn-sm" onclick="openRemoteQrModal()">📱 รีโมทมือถือ</button>
         </div>
         <button class="btn btn-gold" onclick="switchMode('presentation')">
           🎬 หน้าจอโปรเจกเตอร์
@@ -486,6 +487,41 @@
   </div>
 
   <!-- ==================== MODALS ==================== -->
+  <!-- Unclaimed Winners Modal (from Presentation Navbar) -->
+  <div id="unclaimedModal" class="modal-backdrop hidden">
+    <div class="modal-card unclaimed-modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">📦 รายชื่อผู้ได้รางวัลที่ยังไม่ได้มารับ</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('unclaimedModal')">✕</button>
+      </div>
+      <div class="unclaimed-toolbar">
+        <input type="text" id="unclaimedSearch" class="unclaimed-search-input" placeholder="🔍 ค้นหาชื่อ, รหัสพนักงาน, แผนก หรือชื่อรางวัล..." oninput="renderUnclaimedTable()" />
+        <div class="unclaimed-filter-pills">
+          <button type="button" class="btn btn-sm btn-gold" data-ufilter="all" onclick="setUnclaimedFilter('all')">ทั้งหมดที่ยังไม่รับ</button>
+          <button type="button" class="btn btn-sm btn-outline" data-ufilter="not_received" onclick="setUnclaimedFilter('not_received')">ยังไม่ได้มารับ</button>
+          <button type="button" class="btn btn-sm btn-outline" data-ufilter="pending" onclick="setUnclaimedFilter('pending')">รอรับ</button>
+        </div>
+      </div>
+      <div class="unclaimed-table-wrap">
+        <table class="unclaimed-table">
+          <thead>
+            <tr>
+              <th>ผู้โชคดี (รูป &amp; รายละเอียด)</th>
+              <th>ของรางวัล (รูป &amp; รายละเอียด)</th>
+              <th>สถานะ</th>
+              <th style="text-align:center;">ยืนยันการรับ</th>
+            </tr>
+          </thead>
+          <tbody id="unclaimedTableBody"></tbody>
+        </table>
+        <div id="unclaimedEmptyState" class="empty-state hidden" style="padding:36px 16px;">
+          <div class="empty-icon">🎉</div>
+          <p>ผู้โชคดีทุกคนมารับของรางวัลครบเรียบร้อยแล้ว</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Phone-remote PIN Modal -->
   <div id="pinModal" class="modal-backdrop hidden">
     <div class="modal-box" style="max-width:360px;text-align:center;">
