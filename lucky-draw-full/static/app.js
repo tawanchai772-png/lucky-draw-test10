@@ -2879,7 +2879,7 @@ function renderUnclaimedTable() {
           : `<span class="badge" style="background:rgba(245,158,11,0.18);color:#fbbf24;border:1px solid rgba(245,158,11,0.45);">⏳ รอรับรางวัล</span>`;
       const personSub = [w.employee_id ? `รหัส: ${w.employee_id}` : "", formatPersonSubtitle(w)].filter(Boolean).join(" • ");
       const prizeTypeText = w.prize_type === "grand" ? "👑 รางวัลใหญ่" : "🎁 รางวัลธรรมดา";
-      const wonTime = w.won_at ? formatDateTime(w.won_at) : "";
+      const wonTime = w.won_at ? String(w.won_at).replace("T", " ").slice(0, 19) : "";
 
       return `
       <tr>
