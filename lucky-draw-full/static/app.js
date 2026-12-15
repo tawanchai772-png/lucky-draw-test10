@@ -870,35 +870,55 @@ async function loadPrizes() {
 }
 
 function renderAdminPrizes() {
-  const grid = document.getElementById("adminPrizeGrid");
+  const wrap = document.getElementById("adminPrizeGrid");
+  if (!wrap) return;
   if (!appState.prizes.length) {
-    grid.innerHTML = `<p style="color:var(--text-muted);">ยังไม่มีรายการรางวัล กด "+ เพิ่มรายการรางวัล" เพื่อเริ่มต้น</p>`;
+    wrap.innerHTML = `<div class="empty-state" style="padding:36px 16px;"><div class="empty-icon">🎁</div><p>ยังไม่มีรายการรางวัล กด "+ เพิ่มรายการรางวัล" เพื่อเริ่มต้น</p></div>`;
     return;
   }
   const sorted = [...appState.prizes].sort((a, b) => (a.prize_type === "grand" ? 0 : 1) - (b.prize_type === "grand" ? 0 : 1));
-  grid.innerHTML = sorted
-    .map((pr) => {
-      const isGrand = pr.prize_type === "grand";
-      return `
-      <div class="prize-card ${isGrand ? "grand" : ""}">
-        <img class="prize-img" src="${escapeHtml(pr.image_path || DEFAULT_PRIZE_IMG)}" onerror="this.src=\x27${DEFAULT_PRIZE_IMG}\x27" alt="${escapeHtml(pr.name)}" />
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <span class="badge ${isGrand ? "badge-red" : "badge-gold"}">${isGrand ? "👑 GRAND PRIZE" : "🎁 รางวัลธรรมดา"}</span>
-          <span class="badge ${pr.remaining_count > 0 ? "badge-green" : ""}">เหลือ ${pr.remaining_count} / ${pr.quantity}</span>
-        </div>
-        <h3 style="font-size:1.15rem;font-weight:700;">${escapeHtml(pr.name)}</h3>
-        <div style="font-size:0.85rem;color:var(--text-muted);">ผู้มีสิทธิ์ลุ้นรางวัลนี้: ${pr.eligible_count} คน</div>
-        <div style="display:flex;gap:8px;margin-top:auto;flex-wrap:wrap;">
-          ${pr.remaining_count > 0
-            ? `<button class="btn btn-gold btn-sm" onclick="goDrawPrize(${pr.id})">🎲 สุ่มรางวัลนี้</button>`
-            : `<button class="btn btn-outline btn-sm" disabled title="สุ่มครบจำนวนแล้ว เพิ่มจำนวนได้ที่ปุ่มแก้ไข">✅ สุ่มครบแล้ว</button>`}
-          <button class="btn btn-outline btn-sm" onclick="openPrizeModal(${pr.id})">แก้ไข</button>
-          <button class="btn btn-red btn-sm" onclick="deletePrize(${pr.id})">ลบ</button>
-        </div>
-      </div>
-    `;
-    })
-    .join("");
+  wrap.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th style="width:52px;text-align:center;">#</th>
+          <th style="width:76px;text-align:center;">รูปภาพ</th>
+          <th>ชื่อรางวัล</th>
+          <th style="width:160px;">ประเภท</th>
+          <th style="width:150px;text-align:center;">คงเหลือ / ทั้งหมด</th>
+          <th style="width:130px;text-align:center;">ผู้มีสิทธิ์</th>
+          <th style="width:170px;text-align:center;">จัดการ</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${sorted
+          .map((pr, idx) => {
+            const isGrand = pr.prize_type === "grand";
+            return `
+            <tr>
+              <td style="text-align:center;">${idx + 1}</td>
+              <td style="text-align:center;">
+                <img class="prize-table-thumb" src="${escapeHtml(pr.image_path || DEFAULT_PRIZE_IMG)}" onerror="this.src='${DEFAULT_PRIZE_IMG}'" alt="${escapeHtml(pr.name)}" />
+              </td>
+              <td style="font-weight:700;font-size:1rem;">${escapeHtml(pr.name)}</td>
+              <td>
+                <span class="badge ${isGrand ? "badge-red" : "badge-gold"}">${isGrand ? "👑 GRAND PRIZE" : "🎁 รางวัลธรรมดา"}</span>
+              </td>
+              <td style="text-align:center;">
+                <span class="badge ${pr.remaining_count > 0 ? "badge-green" : ""}">${pr.remaining_count} / ${pr.quantity}</span>
+              </td>
+              <td style="text-align:center;">${pr.eligible_count} คน</td>
+              <td style="text-align:center;">
+                <div style="display:inline-flex;gap:6px;">
+                  <button class="btn btn-outline btn-sm" onclick="openPrizeModal(${pr.id})">✏️ แก้ไข</button>
+                  <button class="btn btn-red btn-sm" onclick="deletePrize(${pr.id})">🗑️ ลบ</button>
+                </div>
+              </td>
+            </tr>`;
+          })
+          .join("")}
+      </tbody>
+    </table>`;
 }
 
 let editingPrizeBaseQty = 1;
@@ -3139,3 +3159,29 @@ document.addEventListener("click", (e) => {
     closeAllNavDropdowns();
   }
 });
+
+
+async function quickChangeTheme(themeKey) {
+  closeAllNavDropdowns();
+  appState.settings = { ...(appState.settings || {}), theme_color: themeKey };
+  document.body.className = `theme-${themeKey}`;
+  const themeSel = document.getElementById("setThemeColor");
+  if (themeSel) themeSel.value = themeKey;
+  if (typeof syncChristmasDecorations === "function") {
+    syncChristmasDecorations();
+  }
+  try {
+    await fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ theme_color: themeKey }),
+    });
+  } catch (_) {}
+  const labels = {
+    christmas: "🎄 คริสต์มาส",
+    "gold-black": "🖤 ทอง-ดำ",
+    "wine-gold": "🍷 แดงไวน์-ทอง",
+    "navy-gold": "💠 น้ำเงิน-ทอง",
+  };
+  showToast(`เปลี่ยนธีมเป็น ${labels[themeKey] || themeKey} แล้ว`);
+}

@@ -243,7 +243,7 @@
             <button class="btn btn-gold" onclick="openPrizeModal()">+ เพิ่มรายการรางวัล</button>
           </div>
         </div>
-        <div id="adminPrizeGrid" class="prize-grid"></div>
+        <div id="adminPrizeGrid" class="table-wrap"></div>
       </section>
 
       <!-- TAB 4: HISTORY & CLEAR -->
@@ -407,8 +407,15 @@
           <button type="button" class="btn btn-outline btn-sm" onclick="toggleNavDropdown('presMenuDropdown', event)">⚙️ เมนู ▾</button>
           <div id="presMenuDropdown" class="nav-dropdown-menu hidden">
             <button id="presSoundBtn" type="button" class="nav-dropdown-item" onclick="toggleSoundQuick()">🔊 เสียง: เปิด</button>
+            <div class="nav-dropdown-divider"></div>
+            <div class="nav-dropdown-label">🎨 เลือกธีมหน้าจอ</div>
+            <button type="button" class="nav-dropdown-item" onclick="quickChangeTheme('christmas')">🎄 คริสต์มาส (เขียว-แดง-ทอง)</button>
+            <button type="button" class="nav-dropdown-item" onclick="quickChangeTheme('gold-black')">🖤 ทอง-ดำ หรูหรา</button>
+            <button type="button" class="nav-dropdown-item" onclick="quickChangeTheme('wine-gold')">🍷 แดงไวน์-ทอง</button>
+            <button type="button" class="nav-dropdown-item" onclick="quickChangeTheme('navy-gold')">💠 น้ำเงิน-ทอง</button>
+            <div class="nav-dropdown-divider"></div>
             <button type="button" class="nav-dropdown-item" onclick="closeAllNavDropdowns(); toggleFullscreen()">⛶ เต็มหน้าจอ</button>
-            <button type="button" class="nav-dropdown-item" onclick="closeAllNavDropdowns(); switchMode('welcome')">🏠 กลับหน้าแรก</button>
+            <button type="button" class="nav-dropdown-item" style="color:#fca5a5;" onclick="closeAllNavDropdowns(); switchMode('welcome')">🚪 ออกจากโปรเจคเตอร์</button>
           </div>
         </div>
       </div>
