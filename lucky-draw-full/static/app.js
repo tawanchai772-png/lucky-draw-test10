@@ -2059,16 +2059,19 @@ async function syncSheetsNow() {
 async function repairParticipantPhotos() {
   showToast("⏳ กำลังโหลดรูปจาก Google Drive ใหม่ (อาจใช้เวลาหลายสิบวินาที)...");
   try {
-    const res = await apiFetch("/api/photos/repair", { method: "POST" });
+    const r = await apiFetch("/api/photos/repair", { method: "POST" });
     await loadParticipants();
-    if (res.failed === 0 && res.remaining_time_limit === 0) {
-      showToast(`✅ โหลดรูปสำเร็จ ${res.downloaded} รูป`);
-      return;
-    }
-    const first = (res.failures || [])[0];
-    const hint = first ? `\nตัวอย่าง: ${first.full_name} → ${first.reason}` : "";
-    const more = res.remaining_time_limit ? ` (เหลืออีก ${res.remaining_time_limit} คน กดอีกครั้งเพื่อทำต่อ)` : "";
-    showToast(`โหลดได้ ${res.downloaded} รูป, ไม่สำเร็จ ${res.failed} รูป${more}${hint}`, true);
+    const lines = [
+      `ผู้เข้าร่วมทั้งหมด ${r.total} คน`,
+      `✅ โหลดรูปใหม่สำเร็จ ${r.downloaded} รูป`,
+      `🖼️ มีรูปในเครื่องแล้ว ${r.already_local} คน`,
+      `⚠️ ไม่มีลิงก์รูปในไฟล์ ${r.no_link} คน`,
+      `❌ โหลดไม่สำเร็จ ${r.failed} รูป`,
+    ];
+    if (r.not_tried) lines.push(`⏭️ ยังไม่ได้ลอง ${r.not_tried} คน (กดอีกครั้งเพื่อทำต่อ)`);
+    const first = (r.failures || [])[0];
+    if (first) lines.push(`ตัวอย่างสาเหตุ: ${first.full_name} → ${first.reason}`);
+    showToast(lines.join("  |  "), r.failed > 0 || r.no_link > 0 || r.not_tried > 0);
   } catch (err) {
     showToast(err.message, true);
   }

@@ -2315,44 +2315,62 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 return self._send_json(resp_data, status=resp_status)
 
             if path == "/api/photos/repair":
-                # Re-try downloading photos that are still remote links (Google Sheets import could not fetch them).
-                # Capped at ~100 s per click so the request never hangs; press again to continue the rest.
+                # Re-try every participant photo that is not stored locally yet. The source link is either the
+                # stored photo_path (remote URL) or any Google Drive / googleusercontent link inside the imported row.
+                # Capped at ~100 s per click; press again to continue the rest.
                 started = time.time()
                 conn = get_db_connection()
-                ok, failed, skipped_time = 0, [], 0
+                ok, already, no_link, failed, not_tried = 0, 0, 0, [], 0
                 try:
                     rows = conn.execute(
-                        "SELECT id, full_name, photo_path FROM participants WHERE photo_path LIKE 'http%' ORDER BY id"
+                        "SELECT id, full_name, photo_path, extra_data FROM participants ORDER BY id"
                     ).fetchall()
                     cache = {}
                     for r in rows:
-                        if time.time() - started > 100:
-                            skipped_time += 1
+                        stored = (r["photo_path"] or "").strip()
+                        if stored.startswith("/uploads/"):
+                            already += 1
                             continue
-                        url = r["photo_path"]
+                        link = stored if stored.startswith(("http://", "https://")) else ""
+                        if not link:
+                            try:
+                                extra = json.loads(r["extra_data"] or "{}")
+                            except Exception:
+                                extra = {}
+                            for v in extra.values():
+                                sv = str(v or "").strip()
+                                if sv.startswith(("http://", "https://")) and ("drive.google.com" in sv or "googleusercontent.com" in sv):
+                                    link = sv
+                                    break
+                        if not link:
+                            no_link += 1
+                            continue
+                        if time.time() - started > 100:
+                            not_tried += 1
+                            continue
                         try:
-                            if url not in cache:
-                                cache[url] = download_and_save_image(url, category="avatars")
-                            conn.execute("UPDATE participants SET photo_path = ? WHERE id = ?", (cache[url], r["id"]))
-                            conn.commit()
+                            if link not in cache:
+                                cache[link] = download_and_save_image(link, category="avatars")
+                            conn.execute("UPDATE participants SET photo_path = ? WHERE id = ?", (cache[link], r["id"]))
                             ok += 1
                         except Exception as exc:
-                            reason = str(exc)[:160] or exc.__class__.__name__
-                            failed.append({"id": r["id"], "full_name": r["full_name"], "reason": reason})
+                            failed.append({"id": r["id"], "full_name": r["full_name"], "reason": (str(exc) or exc.__class__.__name__)[:160]})
                     conn.execute(
                         "UPDATE winners SET photo_path = (SELECT p.photo_path FROM participants p WHERE p.id = winners.participant_id) "
-                        "WHERE photo_path LIKE 'http%' AND EXISTS (SELECT 1 FROM participants p WHERE p.id = winners.participant_id AND p.photo_path NOT LIKE 'http%')"
+                        "WHERE participant_id IN (SELECT id FROM participants WHERE photo_path LIKE '/uploads/%')"
                     )
-                    conn.commit()
                 finally:
                     conn.close()
                 bump_data_rev()
                 return self._send_json({
                     "status": "saved",
+                    "total": len(rows),
                     "downloaded": ok,
+                    "already_local": already,
+                    "no_link": no_link,
                     "failed": len(failed),
+                    "not_tried": not_tried,
                     "failures": failed[:50],
-                    "remaining_time_limit": skipped_time,
                     "timestamp": now_iso(),
                 })
 
