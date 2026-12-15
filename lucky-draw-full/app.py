@@ -443,7 +443,7 @@ def fetch_google_sheets_tabular(gs_url: str) -> tuple[list[str], list[dict]]:
                 target_url,
                 headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
             )
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with urllib.request.urlopen(req, timeout=7) as resp:
                 final_url = resp.geturl() or ""
                 raw_bytes = resp.read()
         except urllib.error.HTTPError as e:
@@ -1781,6 +1781,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 mapping = body.get("mapping") or {}
                 duplicate_mode = body.get("duplicate_mode", "skip")
                 replace_all = bool(body.get("replace_all"))
+                fast_photo_urls = body.get("fast_photo_urls", True) is not False
 
                 col_name = mapping.get("full_name", "")
                 col_pos = mapping.get("position", "")
@@ -1798,9 +1799,9 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 image_errors = 0
                 ts = now_iso()
 
-                # Pre-download unique image URLs in parallel so large imports never time out
+                # Either keep normalized direct photo URLs (instant) or download all unique URLs in parallel
                 unique_img_urls = []
-                if col_photo:
+                if col_photo and not fast_photo_urls:
                     seen_u = set()
                     for rec in records:
                         u = str(rec.get(col_photo, "")).strip()
@@ -1808,14 +1809,14 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                             seen_u.add(u)
                             unique_img_urls.append(u)
                 img_cache = {}
-                if unique_img_urls:
+                if unique_img_urls and not fast_photo_urls:
                     def _dl_one(u):
                         try:
                             return u, download_and_save_image(u, category="avatars")
                         except Exception:
                             return u, normalize_image_url(u)
-                    with ThreadPoolExecutor(max_workers=8) as pool:
-                        for u, local_u in pool.map(_dl_one, unique_img_urls[:150]):
+                    with ThreadPoolExecutor(max_workers=16) as pool:
+                        for u, local_u in pool.map(_dl_one, unique_img_urls):
                             img_cache[u] = local_u
 
                 try:
@@ -1833,7 +1834,9 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
 
                         local_photo = ""
                         if photo_url:
-                            if photo_url in img_cache:
+                            if fast_photo_urls:
+                                local_photo = normalize_image_url(photo_url) if photo_url.startswith(("http://", "https://")) else photo_url
+                            elif photo_url in img_cache:
                                 local_photo = img_cache[photo_url]
                             else:
                                 try:

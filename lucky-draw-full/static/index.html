@@ -214,6 +214,10 @@
             </div>
           </div>
 
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;cursor:pointer;font-size:0.9rem;">
+            <input type="checkbox" id="importFastPhotoUrls" checked style="width:17px;height:17px;accent-color:#eab308;" />
+            <span>⚡ <b>โหมดนำเข้าด่วน</b> (ใช้ลิงก์รูปภาพโดยตรง ไม่ต้องรอโหลดไฟล์ลงเซิร์ฟเวอร์ — บันทึก 500+ คนใน 1–2 วินาที)</span>
+          </label>
           <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;cursor:pointer;font-size:0.9rem;">
             <input type="checkbox" id="importReplaceAll" style="width:17px;height:17px;accent-color:#ef4444;" />
             <span>🗑️ ล้างรายชื่อเดิมทั้งหมดก่อนนำเข้าไฟล์นี้ (แทนที่รายชื่อเก่าทั้งหมด)</span>
@@ -521,6 +525,18 @@
           <div class="empty-icon">🎉</div>
           <p style="font-size:1.05rem;font-weight:600;color:#e2e8f0;">ผู้โชคดีทุกคนมารับของรางวัลครบเรียบร้อยแล้ว</p>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Saving / Importing Progress Modal -->
+  <div id="savingProgressModal" class="modal-backdrop hidden" style="z-index:9999;">
+    <div class="modal-card saving-progress-card">
+      <div class="saving-spinner"></div>
+      <h3 id="savingProgressTitle" class="saving-progress-title">กำลังบันทึกข้อมูล...</h3>
+      <p id="savingProgressDesc" class="saving-progress-desc">กรุณารอสักครู่ ระบบกำลังดำเนินการและอัปเดตฐานข้อมูล</p>
+      <div class="saving-progress-bar">
+        <div class="saving-progress-bar-fill"></div>
       </div>
     </div>
   </div>

@@ -2100,3 +2100,53 @@ body.theme-christmas::after {
   background: rgba(255, 215, 0, 0.28);
   border-radius: 999px;
 }
+
+
+/* Saving Progress Modal */
+.saving-progress-card {
+  max-width: 420px;
+  width: 92vw;
+  text-align: center;
+  padding: 28px 24px;
+  border: 1.5px solid rgba(255, 215, 0, 0.55);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78), 0 0 32px rgba(255, 215, 0, 0.16);
+}
+.saving-spinner {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 215, 0, 0.2);
+  border-top-color: var(--gold-bright);
+  animation: spinRays 0.85s linear infinite;
+}
+.saving-progress-title {
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+  margin-bottom: 6px;
+}
+.saving-progress-desc {
+  font-size: 0.92rem;
+  color: #cbd5e1;
+  margin-bottom: 16px;
+  line-height: 1.45;
+}
+.saving-progress-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.saving-progress-bar-fill {
+  width: 45%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #eab308, #fde047, #eab308);
+  animation: savingSlide 1.3s ease-in-out infinite;
+}
+@keyframes savingSlide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(240%); }
+}

@@ -753,9 +753,22 @@ async function previewFileImport() {
   }
 }
 
+function showSavingModal(title, desc) {
+  const t = document.getElementById("savingProgressTitle");
+  const d = document.getElementById("savingProgressDesc");
+  if (t) t.textContent = title || "กำลังบันทึกข้อมูล...";
+  if (d) d.textContent = desc || "กรุณารอสักครู่ อย่าเพิ่งปิดหน้าต่างนี้";
+  openModal("savingProgressModal");
+}
+
+function hideSavingModal() {
+  closeModal("savingProgressModal");
+}
+
 async function previewSheetsImport() {
   const url = document.getElementById("googleSheetsUrl").value.trim();
   if (!url) return showToast("กรุณาวางลิงก์ Google Sheets", true);
+  showSavingModal("📥 กำลังดึงข้อมูลจาก Google Sheets...", "ระบบกำลังเชื่อมต่อและอ่านรายชื่อจากชีต กรุณารอสักครู่");
   try {
     const data = await apiFetch("/api/import/preview", {
       method: "POST",
@@ -765,6 +778,8 @@ async function previewSheetsImport() {
     showImportPreview(data);
   } catch (err) {
     showToast(err.message, true);
+  } finally {
+    hideSavingModal();
   }
 }
 
@@ -810,6 +825,14 @@ async function commitImport() {
   if (!mapping.full_name) {
     return showToast("กรุณาเลือกคอลัมน์สำหรับ ชื่อ-นามสกุล", true);
   }
+  const totalCount = (appState.importPreview.records || []).length;
+  const fastPhoto = document.getElementById("importFastPhotoUrls")?.checked !== false;
+  showSavingModal(
+    `💾 กำลังบันทึกรายชื่อ ${totalCount} รายการ...`,
+    fastPhoto
+      ? "กำลังบันทึกข้อมูลลงฐานข้อมูล (โหมดนำเข้าด่วน) กรุณารอสักครู่..."
+      : "กำลังดาวน์โหลดรูปภาพและบันทึกลงฐานข้อมูล อย่าเพิ่งปิดหน้าต่างนี้..."
+  );
   try {
     const res = await apiFetch("/api/import/commit", {
       method: "POST",
@@ -819,6 +842,7 @@ async function commitImport() {
         mapping,
         duplicate_mode: document.getElementById("duplicateMode").value,
         replace_all: !!document.getElementById("importReplaceAll")?.checked,
+        fast_photo_urls: fastPhoto,
       }),
     });
     await loadParticipants();
@@ -829,6 +853,8 @@ async function commitImport() {
     switchTab("participants");
   } catch (err) {
     showToast(err.message, true);
+  } finally {
+    hideSavingModal();
   }
 }
 
