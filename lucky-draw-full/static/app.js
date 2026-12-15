@@ -2801,9 +2801,21 @@ async function scanQrFrameLoop() {
 let unclaimedFilterMode = "all";
 
 async function openUnclaimedModal() {
+  const searchInp = document.getElementById("unclaimedSearch");
+  if (searchInp) searchInp.value = "";
+  unclaimedFilterMode = "all";
+  document.querySelectorAll("[data-ufilter]").forEach((btn) => {
+    const active = btn.dataset.ufilter === "all";
+    btn.classList.toggle("btn-gold", active);
+    btn.classList.toggle("btn-outline", !active);
+  });
   openModal("unclaimedModal");
+  const tbl = document.getElementById("unclaimedTable");
+  const emptyEl = document.getElementById("unclaimedEmptyState");
+  if (tbl) tbl.classList.remove("hidden");
+  if (emptyEl) emptyEl.classList.add("hidden");
   const tbody = document.getElementById("unclaimedTableBody");
-  if (tbody) tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">กำลังโหลดข้อมูล...</td></tr>`;
+  if (tbody) tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:28px;color:var(--text-muted);">กำลังโหลดข้อมูล...</td></tr>`;
   try {
     await Promise.all([loadWinners(), loadPrizes()]);
   } catch (_) {}
@@ -2841,11 +2853,17 @@ function renderUnclaimedTable() {
     return true;
   });
 
+  const countEl = document.getElementById("unclaimedModalCount");
+  if (countEl) countEl.textContent = `${rows.length} คน`;
+  const tbl = document.getElementById("unclaimedTable");
+
   if (!rows.length) {
     tbody.innerHTML = "";
+    if (tbl) tbl.classList.add("hidden");
     if (emptyEl) emptyEl.classList.remove("hidden");
     return;
   }
+  if (tbl) tbl.classList.remove("hidden");
   if (emptyEl) emptyEl.classList.add("hidden");
 
   tbody.innerHTML = rows
@@ -2880,7 +2898,7 @@ function renderUnclaimedTable() {
             <img class="unclaimed-prize-img" src="${escapeHtml(prizeImgUrl)}" onerror="this.src='${DEFAULT_PRIZE_IMG}'" alt="" />
             <div>
               <div class="unclaimed-title" style="color:var(--gold-bright);">${escapeHtml(w.prize_name)}</div>
-              <div class="unclaimed-meta">${prizeTypeText}${prizeDesc ? ` • ${escapeHtml(prizeDesc)}` : ""}</div>
+              <div class="unclaimed-meta">${prizeTypeText}${w.prize_quantity ? ` • จำนวนรางวัล: ${w.prize_quantity}` : ""}${prizeDesc ? ` • ${escapeHtml(prizeDesc)}` : ""}</div>
             </div>
           </div>
         </td>
