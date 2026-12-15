@@ -80,16 +80,21 @@
         <span id="saveStatusBadge" class="save-badge">บันทึกอัตโนมัติพร้อมใช้งาน ✓</span>
         <div class="topbar-group">
           <button class="btn btn-outline btn-sm" onclick="switchMode('welcome')">🏠 หน้าแรก</button>
-          <button id="btnLogout" class="btn btn-outline btn-sm hidden" onclick="logoutAdmin()">🔒 ออกจากระบบ</button>
-          <button class="btn btn-outline btn-sm" onclick="downloadBackup()">💾 สำรอง</button>
-          <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-            📂 กู้คืน
-            <input type="file" id="restoreFileInput" accept=".json" class="hidden" onchange="restoreBackup(event)" />
-          </label>
+          <div class="nav-dropdown">
+            <button type="button" class="btn btn-outline btn-sm" onclick="toggleNavDropdown('adminDataDropdown', event)">💾 สำรอง/กู้คืน ▾</button>
+            <div id="adminDataDropdown" class="nav-dropdown-menu hidden">
+              <button type="button" class="nav-dropdown-item" onclick="closeAllNavDropdowns(); downloadBackup()">💾 สำรองข้อมูล (.json)</button>
+              <label class="nav-dropdown-item" style="cursor:pointer;">
+                📂 กู้คืนข้อมูล (.json)
+                <input type="file" id="restoreFileInput" accept=".json" class="hidden" onchange="closeAllNavDropdowns(); restoreBackup(event)" />
+              </label>
+              <button id="btnLogout" type="button" class="nav-dropdown-item hidden" style="color:#fca5a5;" onclick="closeAllNavDropdowns(); logoutAdmin()">🔒 ออกจากระบบผู้ดูแล</button>
+            </div>
+          </div>
         </div>
         <div class="topbar-group">
           <button class="btn btn-scan-lens btn-sm" onclick="openQrScannerModal()">📷 สแกน QR</button>
-        <button class="btn btn-remote-ctrl btn-sm" onclick="openRemoteQrModal()">📱 รีโมทมือถือ</button>
+          <button class="btn btn-remote-ctrl btn-sm" onclick="openRemoteQrModal()">📱 รีโมทมือถือ</button>
         </div>
         <button class="btn btn-gold" onclick="switchMode('presentation')">
           🎬 หน้าจอโปรเจกเตอร์
@@ -396,12 +401,16 @@
         </div>
       </div>
       <div class="pres-controls">
-        <button class="btn btn-outline btn-sm" onclick="switchMode('welcome')">🏠 หน้าแรก</button>
-        <button class="btn btn-scan-lens btn-sm" onclick="openQrScannerModal()">📷 สแกน QR</button>
         <button id="presUnclaimedBtn" class="btn btn-unclaimed-nav btn-sm" onclick="openUnclaimedModal()">📦 รอรับรางวัล <span id="presUnclaimedBadge" class="badge badge-red" style="margin-left:4px;">0</span></button>
         <button class="btn btn-remote-ctrl btn-sm" onclick="openRemoteQrModal()">📱 รีโมทมือถือ</button>
-        <button id="presSoundBtn" class="btn btn-outline btn-sm" onclick="toggleSoundQuick()">🔊 เสียง: เปิด</button>
-        <button class="btn btn-outline btn-sm" onclick="toggleFullscreen()">⛶ เต็มหน้าจอ</button>
+        <div class="nav-dropdown">
+          <button type="button" class="btn btn-outline btn-sm" onclick="toggleNavDropdown('presMenuDropdown', event)">⚙️ เมนู ▾</button>
+          <div id="presMenuDropdown" class="nav-dropdown-menu hidden">
+            <button id="presSoundBtn" type="button" class="nav-dropdown-item" onclick="toggleSoundQuick()">🔊 เสียง: เปิด</button>
+            <button type="button" class="nav-dropdown-item" onclick="closeAllNavDropdowns(); toggleFullscreen()">⛶ เต็มหน้าจอ</button>
+            <button type="button" class="nav-dropdown-item" onclick="closeAllNavDropdowns(); switchMode('welcome')">🏠 กลับหน้าแรก</button>
+          </div>
+        </div>
       </div>
     </header>
 

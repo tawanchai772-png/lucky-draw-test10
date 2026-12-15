@@ -2361,7 +2361,9 @@ function runSyncedPresentationSpin(snap) {
 
   const warmUp = [340, 280, 220, 180];
   const turboFast = Array.from({ length: 50 }, () => 78);
-  const slowDown = [120, 150, 190, 240, 310, 400, 520, 680, 880, 1150];
+  const slowDown = winners.length > 1
+    ? [120, 150, 190, 240, 310, 400, 520, 680, 880, 1150]
+    : [95, 115, 145, 180, 225, 280, 360, 480];
   const delays = [...warmUp, ...turboFast, ...slowDown];
   let step = 0;
 
@@ -2370,9 +2372,16 @@ function runSyncedPresentationSpin(snap) {
   const runStep = () => {
     if (!appState.isDrawing) return;
     const isLast = step === delays.length - 1;
-    const p = isLast
-      ? winners[0]
-      : candidates[step % Math.max(1, candidates.length - 1)] || winners[0];
+    const slowRemaining = delays.length - 1 - step;
+    let p;
+    if (isLast) {
+      p = winners[0];
+    } else if (winners.length > 1 && slowRemaining < winners.length && step >= warmUp.length + turboFast.length) {
+      // During slow-down on multi-winner draws, display only actual winners of this round
+      p = winners[slowRemaining] || winners[0];
+    } else {
+      p = candidates[step % Math.max(1, candidates.length - 1)] || winners[0];
+    }
     const delay = delays[step];
     renderPreviewPerson(p);
     playTickSound();
@@ -3109,3 +3118,24 @@ function confirmAllUnclaimed() {
 
   if (!rafId) rafId = requestAnimationFrame(step);
 })();
+
+
+/* -------------------- NAVBAR DROPDOWN MENUS -------------------- */
+function closeAllNavDropdowns() {
+  document.querySelectorAll(".nav-dropdown-menu").forEach((m) => m.classList.add("hidden"));
+}
+
+function toggleNavDropdown(menuId, ev) {
+  if (ev) ev.stopPropagation();
+  const menu = document.getElementById(menuId);
+  if (!menu) return;
+  const wasHidden = menu.classList.contains("hidden");
+  closeAllNavDropdowns();
+  if (wasHidden) menu.classList.remove("hidden");
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".nav-dropdown")) {
+    closeAllNavDropdowns();
+  }
+});
