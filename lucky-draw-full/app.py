@@ -66,11 +66,22 @@ REMOTE_STATE = {
 }
 
 
+# The result may only be revealed after this many seconds of spinning (enforced by the server, not the browser)
+REVEAL_MIN_SECONDS = 8.5
+
+
 def get_remote_snapshot() -> dict:
     now = time.time()
     with REMOTE_LOCK:
         snap = dict(REMOTE_STATE)
     snap["remote_connected"] = (now - snap.get("remote_last_seen", 0.0)) <= 8.0
+    # ANTI-TAMPER: while the wheel is spinning nobody (projector, phone, or anyone polling the API) can see who won.
+    snap["winner_count"] = len(snap.get("winners") or [])
+    if snap.get("status") == "spinning":
+        snap["winners"] = []
+        snap["winners_hidden"] = True
+    else:
+        snap["winners_hidden"] = False
     return snap
 
 def bump_data_rev() -> None:
@@ -142,6 +153,62 @@ def get_db_connection() -> sqlite3.Connection:
     return conn
 
 
+def migrate_winners_allow_repeat_wins(conn: sqlite3.Connection) -> None:
+    """Older databases forbid a participant from having two winner rows (UNIQUE constraints).
+    A winner marked 'received' returns to the draw pool and may win again, so rebuild the table without them."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='winners'").fetchone()
+    if not row or not row["sql"]:
+        return
+    normalized = re.sub(r"\s+", "", row["sql"]).upper()
+    if "UNIQUE(" not in normalized:
+        return
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("DROP TABLE IF EXISTS winners_new")
+        conn.execute(
+            """
+            CREATE TABLE winners_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                prize_id INTEGER NOT NULL,
+                participant_id INTEGER NOT NULL,
+                prize_name TEXT NOT NULL,
+                prize_type TEXT NOT NULL,
+                employee_id TEXT DEFAULT '',
+                full_name TEXT NOT NULL,
+                position TEXT DEFAULT '',
+                department TEXT DEFAULT '',
+                photo_path TEXT DEFAULT '',
+                extra_data TEXT DEFAULT '{}',
+                status TEXT NOT NULL DEFAULT 'won',
+                claim_status TEXT NOT NULL DEFAULT 'pending',
+                revealed INTEGER NOT NULL DEFAULT 1,
+                won_at TEXT NOT NULL,
+                FOREIGN KEY (prize_id) REFERENCES prizes(id) ON DELETE CASCADE,
+                FOREIGN KEY (participant_id) REFERENCES participants(id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO winners_new (id, prize_id, participant_id, prize_name, prize_type, employee_id, full_name,
+                                     position, department, photo_path, extra_data, status, claim_status, revealed, won_at)
+            SELECT id, prize_id, participant_id, prize_name, prize_type, employee_id, full_name,
+                   position, department, photo_path, extra_data,
+                   COALESCE(status, 'won'), COALESCE(claim_status, 'pending'), COALESCE(revealed, 1), won_at
+            FROM winners
+            """
+        )
+        conn.execute("DROP TABLE winners")
+        conn.execute("ALTER TABLE winners_new RENAME TO winners")
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+
+
 def init_db() -> None:
     conn = get_db_connection()
     try:
@@ -187,11 +254,11 @@ def init_db() -> None:
                 photo_path TEXT DEFAULT '',
                 extra_data TEXT DEFAULT '{}',
                 status TEXT NOT NULL DEFAULT 'won',
+                claim_status TEXT NOT NULL DEFAULT 'pending',
+                revealed INTEGER NOT NULL DEFAULT 1,
                 won_at TEXT NOT NULL,
                 FOREIGN KEY (prize_id) REFERENCES prizes(id) ON DELETE CASCADE,
-                FOREIGN KEY (participant_id) REFERENCES participants(id) ON DELETE CASCADE,
-                UNIQUE(prize_id, participant_id),
-                UNIQUE(participant_id)
+                FOREIGN KEY (participant_id) REFERENCES participants(id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS settings (
@@ -214,6 +281,14 @@ def init_db() -> None:
             conn.execute("ALTER TABLE winners ADD COLUMN claim_status TEXT NOT NULL DEFAULT 'pending'")
         except sqlite3.OperationalError:
             pass
+        try:
+            # revealed = 0 while a round is still spinning: the result is hidden from every screen/API until the reveal
+            conn.execute("ALTER TABLE winners ADD COLUMN revealed INTEGER NOT NULL DEFAULT 1")
+        except sqlite3.OperationalError:
+            pass
+        migrate_winners_allow_repeat_wins(conn)
+        # a spin that was interrupted by a restart is discarded (its result was never shown to anyone)
+        conn.execute("DELETE FROM winners WHERE COALESCE(revealed, 1) = 0")
         try:
             conn.execute("ALTER TABLE prizes ADD COLUMN initial_quantity INTEGER")
         except sqlite3.OperationalError:
@@ -342,6 +417,8 @@ def download_and_save_image(url: str, category: str = "avatars") -> str:
         [
             f"https://drive.google.com/thumbnail?id={fid}&sz=w1000",
             f"https://lh3.googleusercontent.com/d/{fid}=w1000",
+            f"https://lh3.googleusercontent.com/d/{fid}",
+            f"https://drive.google.com/uc?export=view&id={fid}",
             f"https://drive.google.com/uc?export=download&id={fid}",
         ]
         if fid
@@ -443,7 +520,7 @@ def fetch_google_sheets_tabular(gs_url: str) -> tuple[list[str], list[dict]]:
                 target_url,
                 headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
             )
-            with urllib.request.urlopen(req, timeout=7) as resp:
+            with urllib.request.urlopen(req, timeout=15) as resp:
                 final_url = resp.geturl() or ""
                 raw_bytes = resp.read()
         except urllib.error.HTTPError as e:
@@ -971,11 +1048,6 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
             return False
         if method == "GET":
             return any(path == p or path.startswith(p + "/") or path.startswith(p + "?") for p in PROTECTED_READ_PATHS)
-        if method == "POST" and (
-            path == "/api/winners/claim-batch"
-            or (path.startswith("/api/winners/") and path.endswith("/claim"))
-        ):
-            return False
         return not path.startswith(PUBLIC_WRITE_PREFIXES)
 
     def _deny_if_not_admin(self, method: str, path: str) -> bool:
@@ -1261,16 +1333,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 prize_id = (qs.get("prize_id", [""])[0] or "").strip()
                 conn = get_db_connection()
                 try:
-                    prize_rows = conn.execute("SELECT id, image_path, quantity, initial_quantity FROM prizes").fetchall()
-                    prize_meta = {
-                        pr["id"]: {
-                            "image_path": pr["image_path"] or "",
-                            "quantity": pr["quantity"],
-                            "initial_quantity": pr["initial_quantity"],
-                        }
-                        for pr in prize_rows
-                    }
-                    rows = conn.execute("SELECT * FROM winners ORDER BY id DESC").fetchall()
+                    rows = conn.execute("SELECT * FROM winners WHERE COALESCE(revealed, 1) = 1 ORDER BY id DESC").fetchall()
                     winners = []
                     for r in rows:
                         row_status = (r["status"] if "status" in r.keys() and r["status"] else "won")
@@ -1295,8 +1358,6 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                             "participant_id": r["participant_id"],
                             "prize_name": r["prize_name"],
                             "prize_type": r["prize_type"],
-                            "prize_image": prize_meta.get(r["prize_id"], {}).get("image_path", ""),
-                            "prize_quantity": prize_meta.get(r["prize_id"], {}).get("initial_quantity") or prize_meta.get(r["prize_id"], {}).get("quantity") or 0,
                             "employee_id": r["employee_id"] or "",
                             "full_name": r["full_name"],
                             "position": r["position"] or "",
@@ -1319,7 +1380,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
             if path == "/api/winners/export":
                 conn = get_db_connection()
                 try:
-                    rows = conn.execute("SELECT * FROM winners ORDER BY id ASC").fetchall()
+                    rows = conn.execute("SELECT * FROM winners WHERE COALESCE(revealed, 1) = 1 ORDER BY id ASC").fetchall()
                     wb = openpyxl.Workbook()
                     ws = wb.active
                     ws.title = "ประวัติผู้ได้รับรางวัล"
@@ -1388,7 +1449,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                         "settings": get_all_settings(conn),
                         "participants": [dict(r) for r in conn.execute("SELECT * FROM participants ORDER BY id ASC").fetchall()],
                         "prizes": [dict(r) for r in conn.execute("SELECT * FROM prizes ORDER BY id ASC").fetchall()],
-                        "winners": [dict(r) for r in conn.execute("SELECT * FROM winners ORDER BY id ASC").fetchall()],
+                        "winners": [dict(r) for r in conn.execute("SELECT * FROM winners WHERE COALESCE(revealed, 1) = 1 ORDER BY id ASC").fetchall()],
                     }
                     payload = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
                     return self._send_bytes(
@@ -1498,6 +1559,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                     return self._send_json({"error": str(e)}, status=500)
                 finally:
                     conn.close()
+                print(f"[draw] CANCELLED unrevealed round ({len(ids)} result(s) discarded) at {now_iso()}", flush=True)
                 with REMOTE_LOCK:
                     REMOTE_STATE["status"] = "ready"
                     REMOTE_STATE["winners"] = []
@@ -1509,12 +1571,44 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                     REMOTE_STATE["updated_at"] = time.time()
                 return self._send_json(get_remote_snapshot())
 
+            if path == "/api/remote/reveal":
+                # Public on purpose (projector + phone both call it when their animation ends), but time-gated by the server.
+                with REMOTE_LOCK:
+                    st = REMOTE_STATE.get("status")
+                    started = REMOTE_STATE.get("spin_started_at", 0.0)
+                    round_winners = list(REMOTE_STATE.get("winners") or [])
+                if st == "announced":
+                    return self._send_json(get_remote_snapshot())
+                if st != "spinning" or not round_winners:
+                    return self._send_json({"error": "ไม่มีรอบที่รอเปิดผล"}, status=409)
+                wait = started + REVEAL_MIN_SECONDS - time.time()
+                if wait > 0:
+                    return self._send_json({"error": "ยังไม่ถึงเวลาเปิดผล", "wait_seconds": round(wait, 2)}, status=425)
+                ids = [w.get("winner_id") for w in round_winners if w.get("winner_id")]
+                conn = get_db_connection()
+                try:
+                    conn.executemany("UPDATE winners SET revealed = 1 WHERE id = ?", [(i,) for i in ids])
+                finally:
+                    conn.close()
+                with REMOTE_LOCK:
+                    if REMOTE_STATE.get("status") == "spinning":
+                        REMOTE_STATE["status"] = "announced"
+                        REMOTE_STATE["version"] += 1
+                        REMOTE_STATE["updated_at"] = time.time()
+                print(f"[draw] revealed {len(ids)} winner(s) at {now_iso()}", flush=True)
+                bump_data_rev()
+                return self._send_json(get_remote_snapshot())
+
             if path == "/api/remote/close-winner":
                 body = self._read_json_body()
                 next_status = body.get("status", "ready")
                 with REMOTE_LOCK:
                     if next_status == "announced":
-                        REMOTE_STATE["status"] = "announced"
+                        # Only /api/remote/reveal may announce; this can never skip the spin.
+                        pass
+                    elif REMOTE_STATE.get("status") == "spinning":
+                        # A round that has not been revealed can only be ended by the stop button (/api/remote/cancel)
+                        pass
                     elif next_status == "idle" or not REMOTE_STATE.get("prize_id"):
                         REMOTE_STATE["status"] = "idle"
                         REMOTE_STATE["prize_id"] = None
@@ -1542,7 +1636,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                         return self._send_json({"error": "กรุณาเลือกรางวัลบนหน้าจอหลักก่อน"}, status=400)
                     prize_id = int(cur_pid)
                     explicit_n = max(1, int(cur_n))
-                    absent_ids = set(body.get("absent_ids") or [])
+                    absent_ids = set()  # never trust the client to exclude anyone (absent people already have a blocking row)
                     conn = get_db_connection()
                     try:
                         conn.execute("BEGIN IMMEDIATE")
@@ -1582,9 +1676,9 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                                         INSERT INTO winners (
                                             prize_id, participant_id, prize_name, prize_type,
                                             employee_id, full_name, position, department,
-                                            photo_path, extra_data, won_at
+                                            photo_path, extra_data, won_at, revealed
                                         )
-                                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                                         """,
                                         (
                                             pr["id"],
@@ -1619,18 +1713,18 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                                 new_won = won_cnt + len(winner_payloads)
                                 new_rem = max(0, max_qty - new_won)
                                 # Build shared spin sequence for synchronized animation on projector & mobile
-                                cands = list(filtered_elig)
-                                spin_seq = [secrets.choice(cands) for _ in range(min(30, max(12, len(cands))))]
-                                if winner_payloads:
-                                    spin_seq.append({
-                                        "id": winner_payloads[0]["participant_id"],
-                                        "full_name": winner_payloads[0]["full_name"],
-                                        "position": winner_payloads[0]["position"],
-                                        "department": winner_payloads[0]["department"],
-                                        "employee_id": winner_payloads[0]["employee_id"],
-                                        "photo_path": winner_payloads[0]["photo_path"],
-                                        "extra_data": winner_payloads[0]["extra_data"],
-                                    })
+                                # Decoy names for the animation only. The real winners are NOT in this list on purpose.
+                                decoys = secrets.SystemRandom().sample(list(filtered_elig), min(len(filtered_elig), 60))
+                                spin_seq = [
+                                    {
+                                        "id": d["id"],
+                                        "full_name": d["full_name"],
+                                        "position": d["position"],
+                                        "department": d["department"],
+                                        "photo_path": d["photo_path"],
+                                    }
+                                    for d in decoys
+                                ]
                                 pr_obj = {
                                     "id": pr["id"],
                                     "name": pr["name"],
@@ -1781,7 +1875,6 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 mapping = body.get("mapping") or {}
                 duplicate_mode = body.get("duplicate_mode", "skip")
                 replace_all = bool(body.get("replace_all"))
-                fast_photo_urls = body.get("fast_photo_urls", True) is not False
 
                 col_name = mapping.get("full_name", "")
                 col_pos = mapping.get("position", "")
@@ -1799,9 +1892,9 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 image_errors = 0
                 ts = now_iso()
 
-                # Either keep normalized direct photo URLs (instant) or download all unique URLs in parallel
+                # Pre-download unique image URLs in parallel so large imports never time out
                 unique_img_urls = []
-                if col_photo and not fast_photo_urls:
+                if col_photo:
                     seen_u = set()
                     for rec in records:
                         u = str(rec.get(col_photo, "")).strip()
@@ -1809,14 +1902,14 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                             seen_u.add(u)
                             unique_img_urls.append(u)
                 img_cache = {}
-                if unique_img_urls and not fast_photo_urls:
+                if unique_img_urls:
                     def _dl_one(u):
                         try:
                             return u, download_and_save_image(u, category="avatars")
                         except Exception:
                             return u, normalize_image_url(u)
-                    with ThreadPoolExecutor(max_workers=16) as pool:
-                        for u, local_u in pool.map(_dl_one, unique_img_urls):
+                    with ThreadPoolExecutor(max_workers=8) as pool:
+                        for u, local_u in pool.map(_dl_one, unique_img_urls[:150]):
                             img_cache[u] = local_u
 
                 try:
@@ -1834,9 +1927,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
 
                         local_photo = ""
                         if photo_url:
-                            if fast_photo_urls:
-                                local_photo = normalize_image_url(photo_url) if photo_url.startswith(("http://", "https://")) else photo_url
-                            elif photo_url in img_cache:
+                            if photo_url in img_cache:
                                 local_photo = img_cache[photo_url]
                             else:
                                 try:
@@ -2012,11 +2103,11 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                                     )
                                     resp_data, resp_status = {"error": msg}, 400
                                 else:
-                                    absent_ids = set(req_body.get("absent_ids") or [])
+                                    absent_ids = set()
                                     filtered_elig = [e for e in eligible if e["id"] not in absent_ids]
                                     if not filtered_elig:
                                         filtered_elig = eligible
-                                    first_id = req_body.get("first_winner_id")
+                                    first_id = None  # a winner can never be forced from the browser
                                     rem_qty = max(0, max_qty - won_cnt)
                                     if explicit_n is not None:
                                         draw_count = min(explicit_n, len(filtered_elig), rem_qty)
@@ -2098,35 +2189,6 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 finally:
                     DRAW_LOCK.release()
                 return self._send_json(resp_data, status=resp_status)
-
-            if path == "/api/winners/claim-batch":
-                body = self._read_json_body()
-                raw_ids = body.get("winner_ids") or []
-                claim = (body.get("claim_status") or "received").strip()
-                if claim not in ("pending", "received", "not_received"):
-                    return self._send_json({"error": "สถานะการรับของรางวัลไม่ถูกต้อง"}, status=400)
-                ids = []
-                for x in raw_ids:
-                    try:
-                        ids.append(int(x))
-                    except Exception:
-                        pass
-                if not ids:
-                    return self._send_json({"error": "กรุณาเลือกรายชื่ออย่างน้อย 1 รายการ"}, status=400)
-                conn = get_db_connection()
-                try:
-                    conn.execute("BEGIN IMMEDIATE")
-                    placeholders = ",".join("?" for _ in ids)
-                    cur = conn.execute(
-                        f"UPDATE winners SET claim_status = ? WHERE id IN ({placeholders})",
-                        [claim] + ids,
-                    )
-                    updated = cur.rowcount
-                    conn.execute("COMMIT")
-                finally:
-                    conn.close()
-                bump_data_rev()
-                return self._send_json({"status": "saved", "updated": updated, "claim_status": claim, "timestamp": now_iso()})
 
             if path.startswith("/api/winners/") and path.endswith("/claim"):
                 wid = int(path.split("/")[-2])
@@ -2251,6 +2313,48 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 finally:
                     DRAW_LOCK.release()
                 return self._send_json(resp_data, status=resp_status)
+
+            if path == "/api/photos/repair":
+                # Re-try downloading photos that are still remote links (Google Sheets import could not fetch them).
+                # Capped at ~100 s per click so the request never hangs; press again to continue the rest.
+                started = time.time()
+                conn = get_db_connection()
+                ok, failed, skipped_time = 0, [], 0
+                try:
+                    rows = conn.execute(
+                        "SELECT id, full_name, photo_path FROM participants WHERE photo_path LIKE 'http%' ORDER BY id"
+                    ).fetchall()
+                    cache = {}
+                    for r in rows:
+                        if time.time() - started > 100:
+                            skipped_time += 1
+                            continue
+                        url = r["photo_path"]
+                        try:
+                            if url not in cache:
+                                cache[url] = download_and_save_image(url, category="avatars")
+                            conn.execute("UPDATE participants SET photo_path = ? WHERE id = ?", (cache[url], r["id"]))
+                            conn.commit()
+                            ok += 1
+                        except Exception as exc:
+                            reason = str(exc)[:160] or exc.__class__.__name__
+                            failed.append({"id": r["id"], "full_name": r["full_name"], "reason": reason})
+                    conn.execute(
+                        "UPDATE winners SET photo_path = (SELECT p.photo_path FROM participants p WHERE p.id = winners.participant_id) "
+                        "WHERE photo_path LIKE 'http%' AND EXISTS (SELECT 1 FROM participants p WHERE p.id = winners.participant_id AND p.photo_path NOT LIKE 'http%')"
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+                bump_data_rev()
+                return self._send_json({
+                    "status": "saved",
+                    "downloaded": ok,
+                    "failed": len(failed),
+                    "failures": failed[:50],
+                    "remaining_time_limit": skipped_time,
+                    "timestamp": now_iso(),
+                })
 
             if path == "/api/participants/deduplicate":
                 conn = get_db_connection()

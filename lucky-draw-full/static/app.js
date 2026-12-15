@@ -2056,6 +2056,24 @@ async function syncSheetsNow() {
   }
 }
 
+async function repairParticipantPhotos() {
+  showToast("⏳ กำลังโหลดรูปจาก Google Drive ใหม่ (อาจใช้เวลาหลายสิบวินาที)...");
+  try {
+    const res = await apiFetch("/api/photos/repair", { method: "POST" });
+    await loadParticipants();
+    if (res.failed === 0 && res.remaining_time_limit === 0) {
+      showToast(`✅ โหลดรูปสำเร็จ ${res.downloaded} รูป`);
+      return;
+    }
+    const first = (res.failures || [])[0];
+    const hint = first ? `\nตัวอย่าง: ${first.full_name} → ${first.reason}` : "";
+    const more = res.remaining_time_limit ? ` (เหลืออีก ${res.remaining_time_limit} คน กดอีกครั้งเพื่อทำต่อ)` : "";
+    showToast(`โหลดได้ ${res.downloaded} รูป, ไม่สำเร็จ ${res.failed} รูป${more}${hint}`, true);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
 async function deduplicateParticipants() {
   try {
     const res = await apiFetch("/api/participants/deduplicate", { method: "POST" });
