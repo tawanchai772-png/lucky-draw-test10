@@ -89,7 +89,6 @@
         </div>
         <div class="topbar-group">
           <button class="btn btn-scan-lens btn-sm" onclick="openQrScannerModal()">📷 สแกน QR</button>
-          <button id="presUnclaimedBtn" class="btn btn-unclaimed-nav btn-sm" onclick="openUnclaimedModal()">📦 ยังไม่ได้มารับ <span id="presUnclaimedBadge" class="badge badge-red" style="margin-left:4px;">0</span></button>
         <button class="btn btn-remote-ctrl btn-sm" onclick="openRemoteQrModal()">📱 รีโมทมือถือ</button>
         </div>
         <button class="btn btn-gold" onclick="switchMode('presentation')">
@@ -395,6 +394,7 @@
       <div class="pres-controls">
         <button class="btn btn-outline btn-sm" onclick="switchMode('welcome')">🏠 หน้าแรก</button>
         <button class="btn btn-scan-lens btn-sm" onclick="openQrScannerModal()">📷 สแกน QR</button>
+        <button id="presUnclaimedBtn" class="btn btn-unclaimed-nav btn-sm" onclick="openUnclaimedModal()">📦 รอรับรางวัล <span id="presUnclaimedBadge" class="badge badge-red" style="margin-left:4px;">0</span></button>
         <button class="btn btn-remote-ctrl btn-sm" onclick="openRemoteQrModal()">📱 รีโมทมือถือ</button>
         <button id="presSoundBtn" class="btn btn-outline btn-sm" onclick="toggleSoundQuick()">🔊 เสียง: เปิด</button>
         <button class="btn btn-outline btn-sm" onclick="toggleFullscreen()">⛶ เต็มหน้าจอ</button>
@@ -492,27 +492,22 @@
     <div class="modal-card unclaimed-modal-card">
       <div class="modal-header unclaimed-modal-header">
         <div>
-          <h3 class="modal-title">📦 รายชื่อผู้ได้รางวัลที่ยังไม่ได้มารับ <span id="unclaimedModalCount" class="badge badge-red" style="margin-left:6px;">0 คน</span></h3>
-          <div class="unclaimed-modal-sub">แสดงรายชื่อผู้โชคดีที่ยังไม่ได้รับของรางวัล — กดยืนยันรับรางวัลแล้วเพื่อบันทึกข้อมูลร่วมกับหลังบ้านทันที</div>
+          <h3 class="modal-title">📦 รายชื่อผู้โชคดีรอรับรางวัล <span id="unclaimedModalCount" class="badge badge-red" style="margin-left:6px;">0 คน</span></h3>
+          <div class="unclaimed-modal-sub">แสดงรายชื่อผู้โชคดีที่ยังไม่ได้รับของรางวัล — กดยืนยันเพื่อบันทึกการรับรางวัลลงระบบทันที</div>
         </div>
         <button class="btn btn-outline btn-sm" onclick="closeModal('unclaimedModal')">✕</button>
       </div>
       <div class="unclaimed-toolbar">
         <input type="search" id="unclaimedSearch" name="unclaimed_filter_q" autocomplete="off" class="unclaimed-search-input" placeholder="🔍 ค้นหาชื่อ, รหัสพนักงาน, แผนก หรือชื่อรางวัล..." oninput="renderUnclaimedTable()" />
-        <div class="unclaimed-filter-pills">
-          <button type="button" class="btn btn-sm btn-gold" data-ufilter="all" onclick="setUnclaimedFilter('all')">ทั้งหมดที่ยังไม่รับ</button>
-          <button type="button" class="btn btn-sm btn-outline" data-ufilter="not_received" onclick="setUnclaimedFilter('not_received')">ยังไม่ได้มารับ</button>
-          <button type="button" class="btn btn-sm btn-outline" data-ufilter="pending" onclick="setUnclaimedFilter('pending')">รอรับ</button>
-        </div>
       </div>
       <div class="unclaimed-table-wrap">
         <table id="unclaimedTable" class="unclaimed-table">
           <thead>
             <tr>
-              <th>ผู้โชคดี (รูป &amp; รายละเอียด)</th>
-              <th>ของรางวัล (รูป &amp; รายละเอียด)</th>
-              <th>สถานะ</th>
-              <th style="text-align:center;">ยืนยันการรับ</th>
+              <th style="width:36%;">ผู้โชคดี</th>
+              <th style="width:34%;">ของรางวัล</th>
+              <th style="width:16%;text-align:center;">สถานะ</th>
+              <th style="width:14%;text-align:center;">จัดการ</th>
             </tr>
           </thead>
           <tbody id="unclaimedTableBody"></tbody>

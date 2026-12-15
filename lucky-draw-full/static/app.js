@@ -2902,9 +2902,9 @@ function renderUnclaimedTable() {
             </div>
           </div>
         </td>
-        <td>${statusHtml}</td>
+        <td style="text-align:center;">${statusHtml}</td>
         <td style="text-align:center;">
-          <button class="btn btn-gold btn-sm" onclick="confirmUnclaimedPickup(${w.id}, this)">✅ ยืนยันรับรางวัลแล้ว</button>
+          <button class="btn btn-gold btn-sm" style="min-width:96px;font-weight:700;" onclick="confirmUnclaimedPickup(${w.id}, this)">✅ ยืนยัน</button>
         </td>
       </tr>`;
     })
@@ -2930,7 +2930,7 @@ async function confirmUnclaimedPickup(winnerId, btnEl) {
   } catch (err) {
     if (btnEl) {
       btnEl.disabled = false;
-      btnEl.textContent = "✅ ยืนยันรับรางวัลแล้ว";
+      btnEl.textContent = "✅ ยืนยัน";
     }
     showToast(err.message || "บันทึกไม่สำเร็จ", true);
   }
