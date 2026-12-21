@@ -1513,12 +1513,15 @@ function startCelebrationFX() {
 }
 
 /* -------------------- WEB AUDIO API SOUND EFFECTS -------------------- */
+let tickAudioCtx = null;
 function playTickSound() {
-  if (!appState.settings.sound_enabled) return;
+  if (!appState.settings || !appState.settings.sound_enabled) return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!tickAudioCtx) tickAudioCtx = new AudioCtx();
+    if (tickAudioCtx.state === "suspended") tickAudioCtx.resume().catch(() => {});
+    const ctx = tickAudioCtx;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "triangle";
@@ -1529,7 +1532,7 @@ function playTickSound() {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.13);
-  } catch {}
+  } catch (_) {}
 }
 
 function playFanfareSound() {
@@ -2508,6 +2511,7 @@ function runSyncedPresentationSpin(snap) {
 
   const shown = buildDrawWheels(winners, decoys);
   const wheels = [...document.querySelectorAll("#drawWheels .wheel")];
+  const endYOf = (el) => -(Number(el.dataset.win) || 0) * WHEEL_ROW_H + WHEEL_ROW_H;
   const runs = wheels.map((el, i) => ({
     strip: el.querySelector(".wheel-strip"),
     status: el.querySelector(".wheel-status"),
@@ -2518,7 +2522,6 @@ function runSyncedPresentationSpin(snap) {
     stopAt: performance.now() + 150 + WHEEL_SPIN_MS + i * WHEEL_STOP_GAP_MS,
     done: false,
   }));
-  const endYOf = (el) => -(Number(el.dataset.win) || 0) * WHEEL_ROW_H + WHEEL_ROW_H;
   const ease = (t) => 1 - Math.pow(1 - t, 4);
   let lastTickAt = 0;
   let doneCount = 0;
@@ -2537,11 +2540,20 @@ function runSyncedPresentationSpin(snap) {
 
   const frame = (now) => {
     if (!appState.isDrawing) return; // stopped by the stop button or a refresh
+    try {
+      stepWheels(now);
+    } catch (err) {
+      console.error("spin frame error", err);
+    }
+    if (runs.every((r) => r.done)) return;
+    appState.drawRaf = requestAnimationFrame(frame);
+  };
+  const stepWheels = (now) => {
     for (const r of runs) {
       if (r.done) continue;
       const t = Math.min(1, Math.max(0, (now - r.startAt) / (r.stopAt - r.startAt)));
       r.strip.style.transform = `translateY(${(r.endY * ease(t)).toFixed(1)}px)`;
-      if (t > 0.05 && t < 1 && now - lastTickAt > 90) {
+      if (t > 0.05 && t < 1 && now - lastTickAt > 110) {
         lastTickAt = now;
         playTickSound();
       }
@@ -2555,11 +2567,7 @@ function runSyncedPresentationSpin(snap) {
         playTickSound();
       }
     }
-    if (runs.every((r) => r.done)) {
-      finish();
-      return;
-    }
-    appState.drawRaf = requestAnimationFrame(frame);
+    if (runs.every((r) => r.done)) finish();
   };
   appState.drawRaf = requestAnimationFrame(frame);
 }
