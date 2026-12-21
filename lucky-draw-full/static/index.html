@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261221" />
 </head>
 <body class="theme-christmas">
   <!-- ==================== WELCOME LANDING SCREEN ==================== -->
@@ -121,7 +121,6 @@
           <div class="toolbar">
             <input id="participantSearch" class="input" type="search" placeholder="🔍 ค้นหาชื่อ, รหัสพนักงาน, แผนก..." oninput="loadParticipants()" />
             <button class="btn btn-outline btn-sm" onclick="deduplicateParticipants()">🧹 ลบรายชื่อซ้ำ</button>
-            <button class="btn btn-outline btn-sm" onclick="repairParticipantPhotos()" title="โหลดรูปจากลิงก์ Google Drive ที่ยังไม่ได้บันทึกในเครื่องใหม่">🖼️ โหลดรูปใหม่</button>
             <button class="btn btn-red btn-sm" onclick="openClearParticipantsModal()">🗑️ ลบรายชื่อทั้งหมด</button>
             <button class="btn btn-gold" onclick="openParticipantModal()">+ เพิ่มผู้เข้าร่วม</button>
           </div>
@@ -961,7 +960,13 @@
           🚀 START กดสุ่มรางวัล
         </button>
         <div id="remoteNoQuotaMsg" class="hidden" style="margin-top:12px;color:#f87171;font-weight:700;font-size:0.9rem;">
-          🔒 รางวัลนี้สุ่มครบจำนวนสูงสุดแล้ว — เพิ่มจำนวนรางวัลได้ที่หลังบ้านเท่านั้น
+          🔒 รางวัลนี้สุ่มครบจำนวนสูงสุดแล้ว — เลือกรางวัลถัดไปด้านล่าง หรือเพิ่มจำนวนได้ที่หลังบ้าน
+        </div>
+        <div id="remotePrizeSwitchWrap" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,215,0,0.2);width:100%;max-width:340px;margin-left:auto;margin-right:auto;text-align:left;">
+          <label for="remotePrizeSelect" style="display:block;font-size:0.82rem;color:#cbd5e1;margin-bottom:6px;">🎁 เปลี่ยนรางวัลจากรีโมท:</label>
+          <select id="remotePrizeSelect" class="form-control" style="width:100%;background:rgba(15,23,42,0.9);color:#f8fafc;border:1px solid rgba(255,215,0,0.4);border-radius:10px;padding:10px 12px;font-size:0.95rem;" onchange="remotePickPrize(this.value)">
+            <option value="">-- เลือกรางวัล --</option>
+          </select>
         </div>
       </div>
 
@@ -1052,6 +1057,6 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=20261221"></script>
 </body>
 </html>

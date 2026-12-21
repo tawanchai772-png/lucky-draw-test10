@@ -429,6 +429,9 @@ function switchMode(mode, opts = {}) {
 function switchTab(tabName) {
   saveView({ tab: tabName });
   if (tabName === "settings") loadRemotePin();
+  if (tabName === "history") loadWinners().catch(() => {});
+  if (tabName === "prizes") loadPrizes().catch(() => {});
+  if (tabName === "participants" && canUseAdmin()) loadParticipants().catch(() => {});
   document.querySelectorAll(".tab-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.tab === tabName);
   });
@@ -1192,18 +1195,23 @@ function stopDrawTimers() {
 }
 
 function renderPreviewPerson(person) {
+  if (!person) return;
   const wrap = document.getElementById("drawPersonWrap");
-  wrap.classList.add("fade-swap");
-  setTimeout(() => {
-    document.getElementById("drawAvatar").src = avatarUrl(person.photo_path);
-    const fnEl = document.getElementById("drawFullName");
+  const avatarEl = document.getElementById("drawAvatar");
+  const fnEl = document.getElementById("drawFullName");
+  const roleEl = document.getElementById("drawRole");
+  const metaEl = document.getElementById("drawMetaChips");
+  if (wrap) wrap.classList.remove("fade-swap");
+  if (avatarEl) {
+    const nextSrc = avatarUrl(person.photo_path);
+    if (avatarEl.getAttribute("src") !== nextSrc) avatarEl.src = nextSrc;
+  }
+  if (fnEl) {
     fnEl.classList.remove("waiting-remote", "ready-remote");
-    fnEl.textContent = person.full_name;
-    document.getElementById("drawRole").textContent = formatPersonSubtitle(person);
-
-    document.getElementById("drawMetaChips").innerHTML = "";  // extra columns are not shown while spinning
-    wrap.classList.remove("fade-swap");
-  }, 220);
+    fnEl.textContent = person.full_name || "";
+  }
+  if (roleEl) roleEl.textContent = formatPersonSubtitle(person);
+  if (metaEl) metaEl.innerHTML = "";
 }
 
 /*
@@ -1542,8 +1550,10 @@ function playFanfareSound() {
 async function loadWinners() {
   // Always load the full list: the projector side lists must not depend on the history search filters
   const data = await apiFetch("/api/winners");
-  appState.winners = data.winners;
-  document.getElementById("tabWinnerCount").textContent = data.total;
+  const list = Array.isArray(data && data.winners) ? data.winners : [];
+  appState.winners = list;
+  const countEl = document.getElementById("tabWinnerCount");
+  if (countEl) countEl.textContent = String(typeof data?.total === "number" ? data.total : list.length);
   renderWinnersTable();
   renderPresentationWinners();
 }
@@ -2056,27 +2066,6 @@ async function syncSheetsNow() {
   }
 }
 
-async function repairParticipantPhotos() {
-  showToast("⏳ กำลังโหลดรูปจาก Google Drive ใหม่ (อาจใช้เวลาหลายสิบวินาที)...");
-  try {
-    const r = await apiFetch("/api/photos/repair", { method: "POST" });
-    await loadParticipants();
-    const lines = [
-      `ผู้เข้าร่วมทั้งหมด ${r.total} คน`,
-      `✅ โหลดรูปใหม่สำเร็จ ${r.downloaded} รูป`,
-      `🖼️ มีรูปในเครื่องแล้ว ${r.already_local} คน`,
-      `⚠️ ไม่มีลิงก์รูปในไฟล์ ${r.no_link} คน`,
-      `❌ โหลดไม่สำเร็จ ${r.failed} รูป`,
-    ];
-    if (r.not_tried) lines.push(`⏭️ ยังไม่ได้ลอง ${r.not_tried} คน (กดอีกครั้งเพื่อทำต่อ)`);
-    const first = (r.failures || [])[0];
-    if (first) lines.push(`ตัวอย่างสาเหตุ: ${first.full_name} → ${first.reason}`);
-    showToast(lines.join("  |  "), r.failed > 0 || r.no_link > 0 || r.not_tried > 0);
-  } catch (err) {
-    showToast(err.message, true);
-  }
-}
-
 async function deduplicateParticipants() {
   try {
     const res = await apiFetch("/api/participants/deduplicate", { method: "POST" });
@@ -2343,6 +2332,8 @@ function handlePresentationRemoteSnapshot(snap) {
       } else if (snap.prize_id) {
         selectPrizeForDraw(snap.prize_id, true);
       }
+    } else if (snap.status === "ready" && snap.prize && (!appState.currentPrize || snap.prize.id !== appState.currentPrize.id)) {
+      selectPrizeForDraw(snap.prize.id, true);
     } else if (snap.status === "ready" && snap.prize && appState.currentPrize && snap.prize.id === appState.currentPrize.id) {
       appState.currentPrize = snap.prize;
       const inp = document.getElementById("drawBatchInput");
@@ -2365,9 +2356,19 @@ function handlePresentationRemoteSnapshot(snap) {
 }
 
 function runSyncedPresentationSpin(snap) {
-  const candidates = Array.isArray(snap.spin_candidates) && snap.spin_candidates.length ? snap.spin_candidates : [];
   const winners = Array.isArray(snap.winners) ? snap.winners : [];
   if (!winners.length) return;
+  const candidates = Array.isArray(snap.spin_candidates) && snap.spin_candidates.length ? snap.spin_candidates : [...winners];
+  // Preload avatar images for smooth spinning animation
+  const preloadSeen = new Set();
+  for (const item of [...candidates.slice(0, 40), ...winners]) {
+    const src = item && avatarUrl(item.photo_path);
+    if (src && !preloadSeen.has(src)) {
+      preloadSeen.add(src);
+      const im = new Image();
+      im.src = src;
+    }
+  }
 
   if (snap.prize) {
     appState.currentPrize = snap.prize;
@@ -2389,6 +2390,7 @@ function runSyncedPresentationSpin(snap) {
   }
 
   stopDrawTimers();
+  document.getElementById("drawPersonWrap")?.classList.remove("fade-swap");
   appState.isDrawing = true;
   document.getElementById("btnStartDraw")?.classList.add("hidden");
   document.getElementById("drawBatchWrap")?.classList.add("hidden");
@@ -2436,7 +2438,7 @@ function runSyncedPresentationSpin(snap) {
         appState.isDrawing = false;
         syncRemoteCloseWinner("announced");
         showWinnerAnnouncement(winners, snap.prize_status || { remaining_count: snap.prize ? snap.prize.remaining_count : 0 });
-        await Promise.all([loadPrizes(), loadWinners()]);
+        await Promise.allSettled([loadPrizes(), loadWinners()]);
       }, 1100);
     }
   };
@@ -2480,6 +2482,7 @@ async function initRemoteMode() {
     }
   };
   await sendHeartbeat();
+  loadRemotePrizes();
   remoteSync.heartbeatTimer = setInterval(sendHeartbeat, 2500);
   startRemoteSubscription(handleMobileRemoteSnapshot);
 }
@@ -2567,6 +2570,50 @@ function handleMobileRemoteSnapshot(snap) {
   if (startBtn) startBtn.disabled = noQuota;
   document.getElementById("remoteNoQuotaMsg")?.classList.toggle("hidden", !noQuota);
   document.querySelector("#remoteReadyWrap .remote-qty-row")?.classList.toggle("hidden", noQuota);
+  loadRemotePrizes(pr.id);
+}
+
+let _lastRemotePrizeLoad = 0;
+async function loadRemotePrizes(selectedId = null) {
+  const sel = document.getElementById("remotePrizeSelect");
+  if (!sel) return;
+  const now = Date.now();
+  if (sel.options.length > 1 && now - _lastRemotePrizeLoad < 1500) {
+    if (selectedId) sel.value = String(selectedId);
+    return;
+  }
+  _lastRemotePrizeLoad = now;
+  try {
+    const data = await fetch("/api/prizes").then((r) => (r.ok ? r.json() : null));
+    const prizes = Array.isArray(data && data.prizes) ? data.prizes : [];
+    if (!prizes.length) return;
+    const curVal = selectedId ? String(selectedId) : (sel.value || "");
+    sel.innerHTML = `<option value="">-- เลือกรางวัล --</option>` + prizes.map((p) => {
+      const tag = p.prize_type === "grand" ? "👑 " : "🎁 ";
+      const rem = p.remaining_count ?? 0;
+      const qty = p.quantity ?? 0;
+      const label = `${tag}${p.name} (เหลือ ${rem}/${qty})`;
+      return `<option value="${p.id}">${escapeHtml(label)}</option>`;
+    }).join("");
+    if (curVal) sel.value = curVal;
+  } catch (_) {}
+}
+
+async function remotePickPrize(prizeId) {
+  const pid = parseInt(prizeId, 10);
+  if (!pid) return;
+  try {
+    const updated = await apiFetch("/api/remote/select-prize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prize_id: pid, draw_count: 1 }),
+    });
+    _lastRemotePrizeLoad = 0;
+    handleMobileRemoteSnapshot(updated);
+    showToast("เปลี่ยนรางวัลที่เลือกแล้ว");
+  } catch (err) {
+    showToast(err.message || "ไม่สามารถเปลี่ยนรางวัลได้", true);
+  }
 }
 
 function runSyncedMobileSpin(snap) {
@@ -2583,12 +2630,12 @@ function runSyncedMobileSpin(snap) {
   document.getElementById("remoteSpinPrize").textContent = `${isGrand ? "👑 " : "🎁 "}${pr.name || "กำลังสุ่มรางวัล"}`;
   document.getElementById("remoteSpinPhase").textContent = "✨ กำลังหมุนสุ่มพร้อมหน้าจอหลัก...";
 
-  const candidates = Array.isArray(snap.spin_candidates) && snap.spin_candidates.length ? snap.spin_candidates : [];
   const winners = Array.isArray(snap.winners) ? snap.winners : [];
   if (!winners.length) {
     remoteSync.remoteSpinActive = false;
     return;
   }
+  const candidates = Array.isArray(snap.spin_candidates) && snap.spin_candidates.length ? snap.spin_candidates : [...winners];
 
   const warmUp = [340, 280, 220, 180];
   const turboFast = Array.from({ length: 50 }, () => 78);

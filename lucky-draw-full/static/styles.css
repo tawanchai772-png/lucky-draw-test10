@@ -521,12 +521,12 @@ tr:hover td {
 }
 
 .draw-person-wrap {
-  transition: opacity 0.35s ease, transform 0.35s ease;
+  transition: opacity 0.12s ease, transform 0.12s ease;
 }
 
 .draw-person-wrap.fade-swap {
-  opacity: 0.15;
-  transform: scale(0.95);
+  opacity: 0.85;
+  transform: scale(0.985);
 }
 
 .draw-avatar-xl {
