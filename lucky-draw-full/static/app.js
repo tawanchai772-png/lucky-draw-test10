@@ -2371,7 +2371,7 @@ const WHEEL_MAX = 10;
 const WHEEL_ROW_H = 84;
 const WHEEL_SPIN_ROWS = 34;
 const WHEEL_STOP_GAP_MS = 750;
-const WHEEL_SPIN_MS = 3000;
+const WHEEL_TOTAL_MS = 10000; // how long the whole spin lasts (last wheel stops here)
 
 function wheelLayout(n) {
   const cols = n <= 1 ? 1 : n === 2 ? 2 : n <= 4 ? 2 : n <= 6 ? 3 : n <= 9 ? 4 : 5;
@@ -2512,14 +2512,17 @@ function runSyncedPresentationSpin(snap) {
   const shown = buildDrawWheels(winners, decoys);
   const wheels = [...document.querySelectorAll("#drawWheels .wheel")];
   const endYOf = (el) => -(Number(el.dataset.win) || 0) * WHEEL_ROW_H + WHEEL_ROW_H;
+  // Total spin ~10 s: the last wheel lands at WHEEL_TOTAL_MS, earlier wheels land first, one gap apart
+  const spinT0 = performance.now();
+  const firstStopMs = Math.max(2500, WHEEL_TOTAL_MS - (shown - 1) * WHEEL_STOP_GAP_MS);
   const runs = wheels.map((el, i) => ({
     strip: el.querySelector(".wheel-strip"),
     status: el.querySelector(".wheel-status"),
     el,
     endY: endYOf(el),
     winner: winners[i],
-    startAt: performance.now() + 150,
-    stopAt: performance.now() + 150 + WHEEL_SPIN_MS + i * WHEEL_STOP_GAP_MS,
+    startAt: spinT0 + 150,
+    stopAt: spinT0 + 150 + firstStopMs + i * WHEEL_STOP_GAP_MS,
     done: false,
   }));
   const ease = (t) => 1 - Math.pow(1 - t, 4);
