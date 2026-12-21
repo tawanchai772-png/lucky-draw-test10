@@ -1620,17 +1620,21 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                                 new_rem = max(0, max_qty - new_won)
                                 # Build shared spin sequence for synchronized animation on projector & mobile
                                 cands = list(filtered_elig)
-                                spin_seq = [secrets.choice(cands) for _ in range(min(30, max(12, len(cands))))]
-                                if winner_payloads:
-                                    spin_seq.append({
-                                        "id": winner_payloads[0]["participant_id"],
-                                        "full_name": winner_payloads[0]["full_name"],
-                                        "position": winner_payloads[0]["position"],
-                                        "department": winner_payloads[0]["department"],
-                                        "employee_id": winner_payloads[0]["employee_id"],
-                                        "photo_path": winner_payloads[0]["photo_path"],
-                                        "extra_data": winner_payloads[0]["extra_data"],
-                                    })
+                                # Every eligible person once, shuffled (no repeats). The winners are chosen above, not here.
+                                _order = list(cands)
+                                secrets.SystemRandom().shuffle(_order)
+                                spin_seq = [
+                                    {
+                                        "id": c["id"],
+                                        "full_name": c["full_name"],
+                                        "position": c["position"],
+                                        "department": c["department"],
+                                        "employee_id": c["employee_id"],
+                                        "photo_path": c["photo_path"],
+                                        "extra_data": c["extra_data"],
+                                    }
+                                    for c in _order[:300]
+                                ]
                                 pr_obj = {
                                     "id": pr["id"],
                                     "name": pr["name"],

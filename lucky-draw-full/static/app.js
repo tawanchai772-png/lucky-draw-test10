@@ -2411,17 +2411,32 @@ function buildDecoyPool(winners, decoys) {
   return pool;
 }
 
-// Each wheel: decoys (no repeats inside the wheel) then the real winner as the last row.
-// Returns the row index of the winner so the landing position is exact.
-function buildWheelStrip(winner, pool, imgSize) {
-  const decoyRows = Math.min(WHEEL_SPIN_ROWS - 3, pool.length);
-  let strip = "";
-  for (let k = 0; k < decoyRows; k++) strip += buildWheelRow(pool[k], imgSize);
-  strip += buildWheelRow(winner, imgSize);
-  // blank spacer rows after the winner: never repeat a name inside the same wheel
-  strip += `<div class="wheel-row wheel-row-blank" style="height:${WHEEL_ROW_H}px;"></div>`;
-  strip += `<div class="wheel-row wheel-row-blank" style="height:${WHEEL_ROW_H}px;"></div>`;
-  return { html: strip, winIndex: decoyRows };
+const WHEEL_FAST_MS = 10000;        // fast spin before the wheels start to slow down
+const WHEEL_SLOW_MIN_MS = 1800;     // shortest slow-down for one wheel
+const WHEEL_SLOW_MAX_MS = 4000;     // longest slow-down for one wheel
+const WHEEL_FAST_ROWS_PER_S = 24;   // spin speed in rows per second
+const WHEEL_MAX_NAMES = 40;         // names per wheel loop (including the winner)
+
+function shuffleInPlace(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// One wheel = its own random loop of names (different order and subset per wheel),
+// with the real winner placed once inside the loop. Names never repeat inside a loop.
+function buildWheelLoop(winner, pool, imgSize) {
+  const names = shuffleInPlace(pool.slice()).slice(0, WHEEL_MAX_NAMES - 1);
+  const winIndex = Math.floor(Math.random() * (names.length + 1));
+  names.splice(winIndex, 0, winner);
+  const period = names.length;
+  let rows = "";
+  for (let c = 0; c < 3; c++) {
+    for (let j = 0; j < period; j++) rows += buildWheelRow(names[j], imgSize);
+  }
+  return { html: rows, period, winIndex };
 }
 
 function buildDrawWheels(winners, decoys) {
@@ -2435,11 +2450,10 @@ function buildDrawWheels(winners, decoys) {
   const pool = buildDecoyPool(winners, decoys);
   let html = "";
   for (let i = 0; i < shown; i++) {
-    const built = buildWheelStrip(winners[i], pool, imgSize);
-    const strip = built.html;
-    html += `<div class="wheel" data-i="${i}" data-win="${built.winIndex}">
+    const built = buildWheelLoop(winners[i], pool, imgSize);
+    html += `<div class="wheel" data-i="${i}" data-period="${built.period}" data-win="${built.winIndex}">
       <div class="wheel-window" style="height:${WHEEL_ROW_H * 3}px;">
-        <div class="wheel-strip">${strip}</div>
+        <div class="wheel-strip">${built.html}</div>
         <div class="wheel-frame" style="top:${WHEEL_ROW_H}px;height:${WHEEL_ROW_H}px;"></div>
       </div>
       <div class="wheel-status">หมุนอยู่...</div>
@@ -2511,24 +2525,33 @@ function runSyncedPresentationSpin(snap) {
 
   const shown = buildDrawWheels(winners, decoys);
   const wheels = [...document.querySelectorAll("#drawWheels .wheel")];
-  const endYOf = (el) => -(Number(el.dataset.win) || 0) * WHEEL_ROW_H + WHEEL_ROW_H;
-  // Total spin ~10 s: the last wheel lands at WHEEL_TOTAL_MS, earlier wheels land first, one gap apart
-  const spinT0 = performance.now();
-  const firstStopMs = Math.max(2500, WHEEL_TOTAL_MS - (shown - 1) * WHEEL_STOP_GAP_MS);
-  const runs = wheels.map((el, i) => ({
-    strip: el.querySelector(".wheel-strip"),
-    status: el.querySelector(".wheel-status"),
-    el,
-    endY: endYOf(el),
-    winner: winners[i],
-    startAt: spinT0 + 150,
-    stopAt: spinT0 + 150 + firstStopMs + i * WHEEL_STOP_GAP_MS,
-    done: false,
-  }));
-  const ease = (t) => 1 - Math.pow(1 - t, 4);
+  const t0 = performance.now();
+  const mod = (x, m) => ((x % m) + m) % m;
+  const runs = wheels.map((el, i) => {
+    const period = Number(el.dataset.period) || 1;
+    return {
+      el,
+      strip: el.querySelector(".wheel-strip"),
+      status: el.querySelector(".wheel-status"),
+      winner: winners[i],
+      period,
+      target: Number(el.dataset.win) || 0,
+      p0: Math.random() * period,                       // every wheel starts somewhere different
+      decelAt: t0 + WHEEL_FAST_MS + i * WHEEL_STOP_GAP_MS,
+      decel: null,
+      done: false,
+    };
+  });
+  const fastPos = (r, now) => r.p0 + (WHEEL_FAST_ROWS_PER_S * (now - t0)) / 1000;
+  const posAt = (r, now) => {
+    if (!r.decel) return fastPos(r, now);
+    const d = r.decel;
+    const tau = Math.min(1, Math.max(0, (now - d.startAt) / d.D));
+    return d.pd + d.dist * (1 - Math.pow(1 - tau, 3));  // ease-out: starts at the fast speed, ends on the winner
+  };
   let lastTickAt = 0;
   let doneCount = 0;
-  const hintStop = `ผู้โชคดีทั้งหมด ${shown} คน`;
+  document.getElementById("drawPhaseLabel").textContent = "🌀 หมุนเร็ว...";
 
   const finish = async () => {
     appState.isDrawing = false;
@@ -2544,33 +2567,42 @@ function runSyncedPresentationSpin(snap) {
   const frame = (now) => {
     if (!appState.isDrawing) return; // stopped by the stop button or a refresh
     try {
-      stepWheels(now);
+      let allDone = true;
+      for (const r of runs) {
+        if (r.done) continue;
+        allDone = false;
+        if (!r.decel && now >= r.decelAt) {
+          const pd = fastPos(r, r.decelAt);
+          let dist = mod(r.target - mod(pd, r.period), r.period);
+          if (r.period > 3 && dist < 3) dist += r.period;   // always a visible slow-down
+          const D = Math.min(WHEEL_SLOW_MAX_MS, Math.max(WHEEL_SLOW_MIN_MS, (3 * dist / WHEEL_FAST_ROWS_PER_S) * 1000));
+          r.decel = { pd, dist, startAt: r.decelAt, D };
+        }
+        const p = posAt(r, now);
+        r.strip.style.transform = `translateY(${(-(r.period + mod(p, r.period)) * WHEEL_ROW_H).toFixed(1)}px)`;
+        if (r.decel && now - r.decel.startAt >= r.decel.D) {
+          r.done = true;
+          r.el.classList.add("stopped");
+          r.status.textContent = `ได้: ${r.winner.full_name}`;
+          doneCount++;
+          document.getElementById("drawPhaseLabel").textContent = `🎯 หยุดแล้ว ${doneCount} จาก ${shown} วง`;
+          playTickSound();
+        } else if (r.decel && now - lastTickAt > 110) {
+          lastTickAt = now;
+          playTickSound();
+        } else if (!r.decel && now - lastTickAt > 110) {
+          lastTickAt = now;
+          playTickSound();
+        }
+      }
+      if (allDone) {
+        finish();
+        return;
+      }
     } catch (err) {
       console.error("spin frame error", err);
     }
-    if (runs.every((r) => r.done)) return;
     appState.drawRaf = requestAnimationFrame(frame);
-  };
-  const stepWheels = (now) => {
-    for (const r of runs) {
-      if (r.done) continue;
-      const t = Math.min(1, Math.max(0, (now - r.startAt) / (r.stopAt - r.startAt)));
-      r.strip.style.transform = `translateY(${(r.endY * ease(t)).toFixed(1)}px)`;
-      if (t > 0.05 && t < 1 && now - lastTickAt > 110) {
-        lastTickAt = now;
-        playTickSound();
-      }
-      if (t >= 1) {
-        r.done = true;
-        r.strip.style.transform = `translateY(${r.endY}px)`;
-        r.el.classList.add("stopped");
-        r.status.textContent = `ได้: ${r.winner.full_name}`;
-        doneCount++;
-        document.getElementById("drawPhaseLabel").textContent = `🎯 หยุดแล้ว ${doneCount} จาก ${shown} วง`;
-        playTickSound();
-      }
-    }
-    if (runs.every((r) => r.done)) finish();
   };
   appState.drawRaf = requestAnimationFrame(frame);
 }
