@@ -2237,6 +2237,53 @@ body.theme-christmas::after {
 }
 
 
+/* ==================== MULTI-WHEEL SPIN ==================== */
+.draw-wheels {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, var(--wheel-w, 300px)));
+  justify-content: center;
+  gap: 18px 16px;
+  margin: 10px auto 4px;
+  width: 100%;
+}
+.draw-wheels.hidden { display: none; }
+.draw-person-wrap.wheels-on > #drawAvatar,
+.draw-person-wrap.wheels-on > #drawFullName,
+.draw-person-wrap.wheels-on > #drawRole,
+.draw-person-wrap.wheels-on > #drawMetaChips { display: none; }
+.wheel { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.wheel-window {
+  position: relative; width: 100%; overflow: hidden; border-radius: 14px;
+  background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border);
+}
+.wheel-strip { position: absolute; left: 0; right: 0; top: 0; }
+.wheel-frame {
+  position: absolute; left: 6px; right: 6px; border-radius: 12px; pointer-events: none;
+  border: 2px solid var(--gold-bright);
+}
+.wheel.stopped .wheel-frame { border-color: #4ade80; }
+.wheel.stopped .wheel-window { border-color: #4ade80; }
+.wheel-row {
+  display: flex; align-items: center; gap: 12px; padding: 0 12px; box-sizing: border-box;
+}
+.wheel-row-img { border-radius: 50%; object-fit: cover; border: 2px solid var(--gold-bright); background: #1a1a1a; flex-shrink: 0; }
+.wheel-row-text { min-width: 0; text-align: left; }
+.wheel-row-name {
+  font-size: 1.05rem; font-weight: 700; color: #fff; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wheel-row-dept { font-size: 0.82rem; color: var(--gold-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wheel-status { margin-top: 8px; font-size: 0.95rem; font-weight: 700; color: var(--text-muted); min-height: 1.3em; text-align: center; }
+.wheel.stopped .wheel-status { color: #4ade80; }
+.draw-wheels-note { margin-top: 8px; font-size: 0.9rem; color: var(--text-muted); text-align: center; }
+.draw-wheels-note.hidden { display: none; }
+@media (max-width: 640px) {
+  .draw-wheels { gap: 12px 8px; }
+  .wheel-row-name { font-size: 0.9rem; }
+  .wheel-row-dept { font-size: 0.72rem; }
+}
+
+
 /* ==================== WINNER OVERLAY REDESIGN & FULL-BLEED PROJECTOR NAVBAR ==================== */
 #presentationMode.presentation-screen {
   padding: 0 28px 18px !important;
