@@ -2386,6 +2386,41 @@ function buildWheelRow(person, imgSize) {
   </div>`;
 }
 
+// Decoy pool for the animation: unique people, never a winner of this round, shuffled.
+function buildDecoyPool(winners, decoys) {
+  const winnerIds = new Set(winners.map((w) => String(w.id)));
+  const winnerNames = new Set(winners.map((w) => (w.full_name || "").trim()));
+  const seenIds = new Set();
+  const seenNames = new Set();
+  const pool = [];
+  for (const p of decoys || []) {
+    const name = (p.full_name || "").trim();
+    if (winnerIds.has(String(p.id)) || winnerNames.has(name)) continue;
+    if (seenIds.has(String(p.id)) || seenNames.has(name)) continue;
+    seenIds.add(String(p.id));
+    seenNames.add(name);
+    pool.push(p);
+  }
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool;
+}
+
+// Each wheel: decoys (no repeats inside the wheel) then the real winner as the last row.
+// Returns the row index of the winner so the landing position is exact.
+function buildWheelStrip(winner, pool, imgSize) {
+  const decoyRows = Math.min(WHEEL_SPIN_ROWS - 3, pool.length);
+  let strip = "";
+  for (let k = 0; k < decoyRows; k++) strip += buildWheelRow(pool[k], imgSize);
+  strip += buildWheelRow(winner, imgSize);
+  // blank spacer rows after the winner: never repeat a name inside the same wheel
+  strip += `<div class="wheel-row wheel-row-blank" style="height:${WHEEL_ROW_H}px;"></div>`;
+  strip += `<div class="wheel-row wheel-row-blank" style="height:${WHEEL_ROW_H}px;"></div>`;
+  return { html: strip, winIndex: decoyRows };
+}
+
 function buildDrawWheels(winners, decoys) {
   const box = document.getElementById("drawWheels");
   const wrap = document.getElementById("drawPersonWrap");
@@ -2394,15 +2429,12 @@ function buildDrawWheels(winners, decoys) {
   const { cols, imgSize, winW } = wheelLayout(shown);
   box.style.setProperty("--cols", cols);
   box.style.setProperty("--wheel-w", winW + "px");
+  const pool = buildDecoyPool(winners, decoys);
   let html = "";
   for (let i = 0; i < shown; i++) {
-    let strip = "";
-    for (let k = 0; k < WHEEL_SPIN_ROWS; k++) {
-      const isWin = k === WHEEL_SPIN_ROWS - 3;
-      const person = isWin ? winners[i] : (decoys.length ? decoys[(k * 7 + i * 5) % decoys.length] : winners[i]);
-      strip += buildWheelRow(person, imgSize);
-    }
-    html += `<div class="wheel" data-i="${i}">
+    const built = buildWheelStrip(winners[i], pool, imgSize);
+    const strip = built.html;
+    html += `<div class="wheel" data-i="${i}" data-win="${built.winIndex}">
       <div class="wheel-window" style="height:${WHEEL_ROW_H * 3}px;">
         <div class="wheel-strip">${strip}</div>
         <div class="wheel-frame" style="top:${WHEEL_ROW_H}px;height:${WHEEL_ROW_H}px;"></div>
@@ -2480,12 +2512,13 @@ function runSyncedPresentationSpin(snap) {
     strip: el.querySelector(".wheel-strip"),
     status: el.querySelector(".wheel-status"),
     el,
+    endY: endYOf(el),
     winner: winners[i],
     startAt: performance.now() + 150,
     stopAt: performance.now() + 150 + WHEEL_SPIN_MS + i * WHEEL_STOP_GAP_MS,
     done: false,
   }));
-  const endY = -(WHEEL_SPIN_ROWS - 3) * WHEEL_ROW_H + WHEEL_ROW_H;
+  const endYOf = (el) => -(Number(el.dataset.win) || 0) * WHEEL_ROW_H + WHEEL_ROW_H;
   const ease = (t) => 1 - Math.pow(1 - t, 4);
   let lastTickAt = 0;
   let doneCount = 0;
@@ -2507,14 +2540,14 @@ function runSyncedPresentationSpin(snap) {
     for (const r of runs) {
       if (r.done) continue;
       const t = Math.min(1, Math.max(0, (now - r.startAt) / (r.stopAt - r.startAt)));
-      r.strip.style.transform = `translateY(${(endY * ease(t)).toFixed(1)}px)`;
+      r.strip.style.transform = `translateY(${(r.endY * ease(t)).toFixed(1)}px)`;
       if (t > 0.05 && t < 1 && now - lastTickAt > 90) {
         lastTickAt = now;
         playTickSound();
       }
       if (t >= 1) {
         r.done = true;
-        r.strip.style.transform = `translateY(${endY}px)`;
+        r.strip.style.transform = `translateY(${r.endY}px)`;
         r.el.classList.add("stopped");
         r.status.textContent = `ได้: ${r.winner.full_name}`;
         doneCount++;
