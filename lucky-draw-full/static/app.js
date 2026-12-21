@@ -441,11 +441,38 @@ function switchTab(tabName) {
 }
 
 function openModal(id) {
-  document.getElementById(id).classList.remove("hidden");
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove("hidden");
+  el.querySelector(".modal-box")?.scrollTo?.(0, 0);
 }
 function closeModal(id) {
-  document.getElementById(id).classList.add("hidden");
+  document.getElementById(id)?.classList.add("hidden");
 }
+
+// Modals live at the top level of the page so no header or panel can paint over them.
+function liftModalsToBody() {
+  document.querySelectorAll(".modal-backdrop").forEach((m) => {
+    if (m.parentElement !== document.body) document.body.appendChild(m);
+  });
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", liftModalsToBody);
+} else {
+  liftModalsToBody();
+}
+// Escape closes the top-most open modal; clicking the dark area outside the box also closes it.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const open = [...document.querySelectorAll(".modal-backdrop:not(.hidden)")].pop();
+  if (open) open.classList.add("hidden");
+});
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  if (t && t.classList && t.classList.contains("modal-backdrop") && !t.hasAttribute("data-static")) {
+    t.classList.add("hidden");
+  }
+});
 
 function toggleFullscreen() {
   if (!document.fullscreenElement) {
@@ -2427,8 +2454,8 @@ function shuffleInPlace(arr) {
 
 // One wheel = its own random loop of names (different order and subset per wheel),
 // with the real winner placed once inside the loop. Names never repeat inside a loop.
-function buildWheelLoop(winner, pool, imgSize) {
-  const names = shuffleInPlace(pool.slice()).slice(0, WHEEL_MAX_NAMES - 1);
+function buildWheelLoop(winner, chunk, imgSize) {
+  const names = shuffleInPlace(chunk.slice()).slice(0, WHEEL_MAX_NAMES - 1);
   const winIndex = Math.floor(Math.random() * (names.length + 1));
   names.splice(winIndex, 0, winner);
   const period = names.length;
@@ -2447,10 +2474,15 @@ function buildDrawWheels(winners, decoys) {
   const { cols, imgSize, winW } = wheelLayout(shown);
   box.style.setProperty("--cols", cols);
   box.style.setProperty("--wheel-w", winW + "px");
-  const pool = buildDecoyPool(winners, decoys);
+  const pool = shuffleInPlace(buildDecoyPool(winners, decoys));
+  // Give each wheel its own slice of people so no one is shown on two wheels at the same moment.
+  // Only when there are too few people for that do the wheels share the pool.
+  const perWheel = Math.floor(pool.length / shown);
+  const disjoint = perWheel >= 4;
   let html = "";
   for (let i = 0; i < shown; i++) {
-    const built = buildWheelLoop(winners[i], pool, imgSize);
+    const chunk = disjoint ? pool.slice(i * perWheel, (i + 1) * perWheel) : pool;
+    const built = buildWheelLoop(winners[i], chunk, imgSize);
     html += `<div class="wheel" data-i="${i}" data-period="${built.period}" data-win="${built.winIndex}">
       <div class="wheel-window" style="height:${WHEEL_ROW_H * 3}px;">
         <div class="wheel-strip">${built.html}</div>
@@ -2579,7 +2611,9 @@ function runSyncedPresentationSpin(snap) {
           r.decel = { pd, dist, startAt: r.decelAt, D };
         }
         const p = posAt(r, now);
-        r.strip.style.transform = `translateY(${(-(r.period + mod(p, r.period)) * WHEEL_ROW_H).toFixed(1)}px)`;
+        // row k sits at top = (k - s) * ROW; the frame slot is one row down, so the landing row s must be shifted by -(s - 1) rows
+        const s_ = r.period + mod(p, r.period);
+        r.strip.style.transform = `translateY(${(-(s_ - 1) * WHEEL_ROW_H).toFixed(1)}px)`;
         if (r.decel && now - r.decel.startAt >= r.decel.D) {
           r.done = true;
           r.el.classList.add("stopped");

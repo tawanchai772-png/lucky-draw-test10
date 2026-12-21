@@ -398,7 +398,7 @@ tr:hover td {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  z-index: 200;
+  z-index: 1000;
 }
 
 .modal-box {
@@ -409,7 +409,7 @@ tr:hover td {
   width: 100%;
   padding: 26px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
-  max-height: 90vh;
+  max-height: calc(100vh - 40px);
   overflow-y: auto;
 }
 
