@@ -1342,7 +1342,15 @@ async function finalizeLuckyDrawNow() {
 }
 
 /* -------------------- WINNER ANNOUNCEMENT & FX -------------------- */
+let announceCardTimers = [];
 function showWinnerAnnouncement(winnersList, prizeStatus) {
+  // Clear everything left over from the previous announcement (cards and their pending timers)
+  announceCardTimers.forEach(clearTimeout);
+  announceCardTimers = [];
+  const grid = document.getElementById("winMultiRow");
+  if (grid) {
+    grid.innerHTML = "";
+  }
   currentRoundWinners = [...winnersList];
   const displayList = currentRoundWinners;
   pendingRedrawSlots = [];
@@ -1362,6 +1370,8 @@ function showWinnerAnnouncement(winnersList, prizeStatus) {
   if (displayList.length === 1) {
     singleWrap.classList.remove("hidden");
     multiRow.classList.add("hidden");
+    multiRow.style.display = "none";
+    multiRow.innerHTML = "";
     singleRedrawBtn.classList.remove("hidden");
     singleRedrawBtn.dataset.winnerId = String(first.winner_id || "");
     document.getElementById("winAvatar").src = avatarUrl(first.photo_path);
@@ -1374,20 +1384,21 @@ function showWinnerAnnouncement(winnersList, prizeStatus) {
     singleWrap.classList.add("hidden");
     singleRedrawBtn.classList.remove("hidden");
     multiRow.classList.remove("hidden", "winners-tier-sm", "winners-tier-md", "winners-tier-lg", "winners-tier-xl");
+    multiRow.style.display = "";
     if (displayList.length <= 4) multiRow.classList.add("winners-tier-sm");
     else if (displayList.length <= 8) multiRow.classList.add("winners-tier-md");
     else if (displayList.length <= 12) multiRow.classList.add("winners-tier-lg");
     else multiRow.classList.add("winners-tier-xl");
     multiRow.innerHTML = "";
     displayList.forEach((w, idx) => {
-      setTimeout(() => {
+      announceCardTimers.push(setTimeout(() => {
         const card = document.createElement("div");
         card.className = "winner-mini-card";
         card.id = `win-card-${w.winner_id}`;
         card.innerHTML = buildMiniCardHtml(w, idx + 1);
         multiRow.appendChild(card);
         playTickSound();
-      }, idx * 280);
+      }, idx * 280));
     });
   }
 
