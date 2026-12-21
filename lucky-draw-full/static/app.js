@@ -1178,6 +1178,7 @@ function updateDrawBatchHint() {
 function backToPrizeSelect(skipRemoteSync = false) {
   saveView({ prizeId: null });
   stopDrawTimers();
+  hideDrawWheels();
   document.getElementById("presDrawView").classList.add("hidden");
   document.getElementById("presPrizeSelectView").classList.remove("hidden");
   loadPrizes();
@@ -1189,6 +1190,8 @@ function backToPrizeSelect(skipRemoteSync = false) {
 function stopDrawTimers() {
   clearInterval(appState.drawInterval);
   clearTimeout(appState.drawAutoTimer);
+  if (appState.drawRaf) cancelAnimationFrame(appState.drawRaf);
+  appState.drawRaf = null;
   appState.drawInterval = null;
   appState.drawAutoTimer = null;
   appState.isDrawing = false;
@@ -1234,6 +1237,7 @@ async function cancelLuckyDrawMidway() {
 
 async function onSpinCancelledOnProjector() {
   stopDrawTimers();
+  hideDrawWheels();
   appState.isDrawing = false;
   const btn = document.getElementById("btnStopAndPick");
   if (btn) {
@@ -2355,42 +2359,105 @@ function handlePresentationRemoteSnapshot(snap) {
   remoteSync.lastSnapshot = snap;
 }
 
+/* -------------------- MULTI-WHEEL SPIN: photo + name per wheel, wheels stop one after another -------------------- */
+const WHEEL_MAX = 10;
+const WHEEL_ROW_H = 84;
+const WHEEL_SPIN_ROWS = 34;
+const WHEEL_STOP_GAP_MS = 750;
+const WHEEL_SPIN_MS = 3000;
+
+function wheelLayout(n) {
+  const cols = n <= 1 ? 1 : n === 2 ? 2 : n <= 4 ? 2 : n <= 6 ? 3 : n <= 9 ? 4 : 5;
+  const imgSize = n === 1 ? 110 : n <= 2 ? 96 : n <= 4 ? 80 : n <= 6 ? 68 : 56;
+  return { cols, imgSize, winW: n === 1 ? 360 : n <= 2 ? 300 : n <= 4 ? 230 : n <= 6 ? 200 : 170 };
+}
+
+function buildWheelRow(person, imgSize) {
+  const src = person ? avatarUrl(person.photo_path) : DEFAULT_AVATAR;
+  const name = person ? person.full_name || "-" : "-";
+  const dept = person ? formatPersonSubtitle(person) || "" : "";
+  return `<div class="wheel-row" style="height:${WHEEL_ROW_H}px;">
+    <img class="wheel-row-img" src="${escapeHtml(src)}" style="width:${imgSize}px;height:${imgSize}px;" onerror="this.src='${DEFAULT_AVATAR}'" alt="" />
+    <div class="wheel-row-text"><div class="wheel-row-name">${escapeHtml(name)}</div><div class="wheel-row-dept">${escapeHtml(dept)}</div></div>
+  </div>`;
+}
+
+function buildDrawWheels(winners, decoys) {
+  const box = document.getElementById("drawWheels");
+  const wrap = document.getElementById("drawPersonWrap");
+  const note = document.getElementById("drawWheelsNote");
+  const shown = Math.min(winners.length, WHEEL_MAX);
+  const { cols, imgSize, winW } = wheelLayout(shown);
+  box.style.setProperty("--cols", cols);
+  box.style.setProperty("--wheel-w", winW + "px");
+  let html = "";
+  for (let i = 0; i < shown; i++) {
+    let strip = "";
+    for (let k = 0; k < WHEEL_SPIN_ROWS; k++) {
+      const isWin = k === WHEEL_SPIN_ROWS - 3;
+      const person = isWin ? winners[i] : (decoys.length ? decoys[(k * 7 + i * 5) % decoys.length] : winners[i]);
+      strip += buildWheelRow(person, imgSize);
+    }
+    html += `<div class="wheel" data-i="${i}">
+      <div class="wheel-window" style="height:${WHEEL_ROW_H * 3}px;">
+        <div class="wheel-strip">${strip}</div>
+        <div class="wheel-frame" style="top:${WHEEL_ROW_H}px;height:${WHEEL_ROW_H}px;"></div>
+      </div>
+      <div class="wheel-status">หมุนอยู่...</div>
+    </div>`;
+  }
+  box.innerHTML = html;
+  box.classList.remove("hidden");
+  wrap.classList.add("wheels-on");
+  if (note) {
+    if (winners.length > shown) {
+      note.textContent = `หมุนพร้อมกัน ${shown} วงจากทั้งหมด ${winners.length} รางวัล • ผู้โชคดีทุกคนจะประกาศพร้อมกันตอนจบ`;
+      note.classList.remove("hidden");
+    } else {
+      note.classList.add("hidden");
+    }
+  }
+  return shown;
+}
+
+function hideDrawWheels() {
+  document.getElementById("drawWheels")?.classList.add("hidden");
+  document.getElementById("drawWheelsNote")?.classList.add("hidden");
+  document.getElementById("drawPersonWrap")?.classList.remove("wheels-on");
+  if (appState.drawRaf) cancelAnimationFrame(appState.drawRaf);
+  appState.drawRaf = null;
+}
+
 function runSyncedPresentationSpin(snap) {
   const winners = Array.isArray(snap.winners) ? snap.winners : [];
   if (!winners.length) return;
-  const candidates = Array.isArray(snap.spin_candidates) && snap.spin_candidates.length ? snap.spin_candidates : [...winners];
-  // Preload avatar images for smooth spinning animation
-  const preloadSeen = new Set();
-  for (const item of [...candidates.slice(0, 40), ...winners]) {
+  const decoys = Array.isArray(snap.spin_candidates) ? snap.spin_candidates : [];
+
+  // preload photos so the wheels never flash empty while spinning
+  const seen = new Set();
+  for (const item of [...decoys.slice(0, 40), ...winners]) {
     const src = item && avatarUrl(item.photo_path);
-    if (src && !preloadSeen.has(src)) {
-      preloadSeen.add(src);
+    if (src && !seen.has(src)) {
+      seen.add(src);
       const im = new Image();
       im.src = src;
     }
   }
 
-  if (snap.prize) {
-    appState.currentPrize = snap.prize;
-  }
-  const selectView = document.getElementById("presPrizeSelectView");
-  const drawView = document.getElementById("presDrawView");
-  if (selectView) selectView.classList.add("hidden");
-  if (drawView) drawView.classList.remove("hidden");
-
+  if (snap.prize) appState.currentPrize = snap.prize;
+  document.getElementById("presPrizeSelectView")?.classList.add("hidden");
+  document.getElementById("presDrawView")?.classList.remove("hidden");
   const overlay = document.getElementById("winnerOverlay");
   if (overlay && !overlay.classList.contains("hidden")) {
     stopCelebrationFX();
     overlay.classList.add("hidden");
   }
-
   if (snap.prize) {
     const isGrand = snap.prize.prize_type === "grand";
     document.getElementById("drawPrizeBanner").textContent = `${isGrand ? "👑 GRAND PRIZE: " : "🎁 "}${snap.prize.name} (เหลือ ${snap.prize.remaining_count} รางวัล)`;
   }
 
   stopDrawTimers();
-  document.getElementById("drawPersonWrap")?.classList.remove("fade-swap");
   appState.isDrawing = true;
   document.getElementById("btnStartDraw")?.classList.add("hidden");
   document.getElementById("drawBatchWrap")?.classList.add("hidden");
@@ -2401,49 +2468,63 @@ function runSyncedPresentationSpin(snap) {
   }
   const backBtn = document.getElementById("btnBackToPrizes");
   if (backBtn) backBtn.disabled = true;
+  document.getElementById("drawPhaseLabel").textContent = "✨ กำลังสุ่มรายชื่อ...";
 
-  const warmUp = [340, 280, 220, 180];
-  const turboFast = Array.from({ length: 50 }, () => 78);
-  const slowDown = winners.length > 1
-    ? [120, 150, 190, 240, 310, 400, 520, 680, 880, 1150]
-    : [95, 115, 145, 180, 225, 280, 360, 480];
-  const delays = [...warmUp, ...turboFast, ...slowDown];
-  let step = 0;
+  const shown = buildDrawWheels(winners, decoys);
+  const wheels = [...document.querySelectorAll("#drawWheels .wheel")];
+  const runs = wheels.map((el, i) => ({
+    strip: el.querySelector(".wheel-strip"),
+    status: el.querySelector(".wheel-status"),
+    el,
+    winner: winners[i],
+    startAt: performance.now() + 150,
+    stopAt: performance.now() + 150 + WHEEL_SPIN_MS + i * WHEEL_STOP_GAP_MS,
+    done: false,
+  }));
+  const endY = -(WHEEL_SPIN_ROWS - 3) * WHEEL_ROW_H + WHEEL_ROW_H;
+  const ease = (t) => 1 - Math.pow(1 - t, 4);
+  let lastTickAt = 0;
+  let doneCount = 0;
+  const hintStop = `ผู้โชคดีทั้งหมด ${shown} คน`;
 
-  document.getElementById("drawPhaseLabel").textContent = "✨ กำลังสุ่มรายชื่อ (ลุ้นระทึก 10 วินาที)...";
-
-  const runStep = () => {
-    if (!appState.isDrawing) return;
-    const isLast = step === delays.length - 1;
-    const slowRemaining = delays.length - 1 - step;
-    let p;
-    if (isLast) {
-      p = winners[0];
-    } else if (winners.length > 1 && slowRemaining < winners.length && step >= warmUp.length + turboFast.length) {
-      // During slow-down on multi-winner draws, display only actual winners of this round
-      p = winners[slowRemaining] || winners[0];
-    } else {
-      p = candidates[step % Math.max(1, candidates.length - 1)] || winners[0];
-    }
-    const delay = delays[step];
-    renderPreviewPerson(p);
-    playTickSound();
-    step++;
-    if (step < delays.length) {
-      appState.drawAutoTimer = setTimeout(runStep, delay);
-    } else {
-      document.getElementById("btnStopAndPick")?.classList.add("hidden");
-      document.getElementById("drawPhaseLabel").textContent = `🎯 หยุดที่: ${winners[0].full_name} — กำลังประกาศผล!`;
-      appState.drawAutoTimer = setTimeout(async () => {
-        appState.isDrawing = false;
-        syncRemoteCloseWinner("announced");
-        showWinnerAnnouncement(winners, snap.prize_status || { remaining_count: snap.prize ? snap.prize.remaining_count : 0 });
-        await Promise.allSettled([loadPrizes(), loadWinners()]);
-      }, 1100);
-    }
+  const finish = async () => {
+    appState.isDrawing = false;
+    document.getElementById("btnStopAndPick")?.classList.add("hidden");
+    document.getElementById("drawPhaseLabel").textContent = `🎯 ผู้โชคดี ${winners.length} คน — กำลังประกาศผล!`;
+    await new Promise((r) => setTimeout(r, 1100));
+    syncRemoteCloseWinner("announced");
+    showWinnerAnnouncement(winners, snap.prize_status || { remaining_count: snap.prize ? snap.prize.remaining_count : 0 });
+    hideDrawWheels();
+    await Promise.allSettled([loadPrizes(), loadWinners()]);
   };
 
-  runStep();
+  const frame = (now) => {
+    if (!appState.isDrawing) return; // stopped by the stop button or a refresh
+    for (const r of runs) {
+      if (r.done) continue;
+      const t = Math.min(1, Math.max(0, (now - r.startAt) / (r.stopAt - r.startAt)));
+      r.strip.style.transform = `translateY(${(endY * ease(t)).toFixed(1)}px)`;
+      if (t > 0.05 && t < 1 && now - lastTickAt > 90) {
+        lastTickAt = now;
+        playTickSound();
+      }
+      if (t >= 1) {
+        r.done = true;
+        r.strip.style.transform = `translateY(${endY}px)`;
+        r.el.classList.add("stopped");
+        r.status.textContent = `ได้: ${r.winner.full_name}`;
+        doneCount++;
+        document.getElementById("drawPhaseLabel").textContent = `🎯 หยุดแล้ว ${doneCount} จาก ${shown} วง`;
+        playTickSound();
+      }
+    }
+    if (runs.every((r) => r.done)) {
+      finish();
+      return;
+    }
+    appState.drawRaf = requestAnimationFrame(frame);
+  };
+  appState.drawRaf = requestAnimationFrame(frame);
 }
 
 /* -------------------- MOBILE REMOTE CONTROLLER FUNCTIONS -------------------- */
