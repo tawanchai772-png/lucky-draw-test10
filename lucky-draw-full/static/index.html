@@ -235,7 +235,7 @@
       <section id="tab-prizes" class="panel hidden">
         <div class="panel-header">
           <div>
-            <h2 class="panel-title">รายการรางวัล (ธรรมดา &amp; รางวัลใหญ่)</h2>
+            <h2 class="panel-title">รายการรางวัล</h2>
             <p style="color:var(--text-muted);font-size:0.9rem;">ผู้ที่ได้รับรางวัลแล้วจะไม่สามารถรับรางวัลอื่นได้อีก จนกว่าจะล้างประวัติการสุ่ม</p>
           </div>
           <div class="toolbar">
@@ -253,7 +253,7 @@
           <div class="toolbar">
             <input id="historySearch" class="input" type="search" placeholder="🔍 ค้นหาผู้ชนะ / รางวัล..." oninput="renderWinnersTable()" />
             <select id="historyFilterType" onchange="renderWinnersTable()">
-              <option value="">ทุกประเภท / ทุกสถานะ</option>
+              <option value="">ทุกสถานะ</option>
               <option value="normal">รางวัลธรรมดา</option>
               <option value="grand">รางวัลใหญ่ (Grand Prize)</option>
               <option value="pending">🎉 ถูกรางวัล (รอรับ)</option>
@@ -273,7 +273,6 @@
                 <th>ลำดับ</th>
                 <th>รูปภาพ</th>
                 <th>ชื่อรางวัล</th>
-                <th>ประเภท</th>
                 <th>สถานะ</th>
                 <th>รหัสพนักงาน</th>
                 <th>ชื่อ-นามสกุล</th>
@@ -689,7 +688,7 @@
         <details class="manual-sec">
           <summary>ขั้นที่ 3 — ตั้งค่ารางวัลและจำนวนสูงสุด (แท็บ "3. จัดการรางวัล")</summary>
           <ol>
-            <li>กด <b>+ เพิ่มรายการรางวัล</b> ใส่ชื่อรางวัล เลือกประเภท <b>รางวัลธรรมดา</b> หรือ <b>รางวัลใหญ่ (Grand Prize)</b> กำหนดจำนวนผู้ได้รับรางวัล และใส่รูปรางวัล (ไม่บังคับ)</li>
+            <li>กด <b>+ เพิ่มรายการรางวัล</b> ใส่ชื่อรางวัล กำหนดจำนวนผู้ได้รับรางวัล ลำดับแสดงบนจอ และใส่รูปรางวัล (ไม่บังคับ)</li>
             <li>รางวัลใหญ่และรางวัลธรรมดา <b>ตั้งจำนวนและแก้ไขได้เหมือนกันทุกอย่าง</b></li>
             <li>จะเพิ่ม/ลดจำนวนภายหลัง ให้กดปุ่ม <b>แก้ไข</b> ที่การ์ดรางวัล แล้วใช้ปุ่ม ➖ / ➕ ปรับจำนวน (ลดต่ำกว่าจำนวนที่แจกไปแล้วไม่ได้)</li>
           </ol>

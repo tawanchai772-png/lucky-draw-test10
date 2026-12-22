@@ -1820,13 +1820,7 @@ body.theme-christmas .welcome-title {
   color: #fff4cf;
   text-shadow: 0 0 18px rgba(255, 224, 138, 0.45), 0 2px 0 rgba(120, 12, 30, 0.6);
 }
-body.theme-christmas .brand-title::before,
-body.theme-christmas .pres-event-name::before,
-body.theme-christmas .welcome-title::before { content: "🎄 "; }
-body.theme-christmas .brand-title::after,
-body.theme-christmas .pres-event-name::after,
-body.theme-christmas .welcome-title::after { content: " 🎅"; }
-body.theme-christmas .welcome-pill::before { content: "🎁 "; }
+/* no decorative icons added by the theme: the event name is shown exactly as typed in settings */
 body.theme-christmas .modal-box,
 body.theme-christmas .draw-spotlight-card,
 body.theme-christmas .prize-card,

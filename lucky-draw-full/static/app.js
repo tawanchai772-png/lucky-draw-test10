@@ -959,7 +959,7 @@ function renderAdminPrizes() {
     wrap.innerHTML = `<div class="empty-state" style="padding:36px 16px;"><div class="empty-icon">🎁</div><p>ยังไม่มีรายการรางวัล กด "+ เพิ่มรายการรางวัล" เพื่อเริ่มต้น</p></div>`;
     return;
   }
-  const sorted = [...appState.prizes].sort((a, b) => (a.prize_type === "grand" ? 0 : 1) - (b.prize_type === "grand" ? 0 : 1));
+  const sorted = [...appState.prizes];  // already in display order from the server
   wrap.innerHTML = `
     <table>
       <thead>
@@ -967,7 +967,6 @@ function renderAdminPrizes() {
           <th style="width:52px;text-align:center;">#</th>
           <th style="width:76px;text-align:center;">รูปภาพ</th>
           <th>ชื่อรางวัล</th>
-          <th style="width:160px;">ประเภท</th>
           <th style="width:150px;text-align:center;">คงเหลือ / ทั้งหมด</th>
           <th style="width:130px;text-align:center;">ผู้มีสิทธิ์</th>
           <th style="width:170px;text-align:center;">จัดการ</th>
@@ -976,7 +975,6 @@ function renderAdminPrizes() {
       <tbody>
         ${sorted
           .map((pr, idx) => {
-            const isGrand = pr.prize_type === "grand";
             return `
             <tr>
               <td style="text-align:center;">${idx + 1}</td>
@@ -984,9 +982,6 @@ function renderAdminPrizes() {
                 <img class="prize-table-thumb" src="${escapeHtml(pr.image_path || DEFAULT_PRIZE_IMG)}" onerror="this.src='${DEFAULT_PRIZE_IMG}'" alt="${escapeHtml(pr.name)}" />
               </td>
               <td style="font-weight:700;font-size:1rem;">${escapeHtml(pr.name)}</td>
-              <td>
-                <span class="badge ${isGrand ? "badge-red" : "badge-gold"}">${isGrand ? "👑 GRAND PRIZE" : "🎁 รางวัลธรรมดา"}</span>
-              </td>
               <td style="text-align:center;">
                 <span class="badge ${pr.remaining_count > 0 ? "badge-green" : ""}">${pr.remaining_count} / ${pr.quantity}</span>
               </td>
@@ -1831,7 +1826,6 @@ function renderWinnersTable() {
         <td>${idx + 1}</td>
         <td><img class="avatar-sm" src="${escapeHtml(avatarUrl(w.photo_path))}" onerror="this.src='${DEFAULT_AVATAR}'" alt="" /></td>
         <td style="font-weight:700;color:var(--gold-bright);">${escapeHtml(w.prize_name)}</td>
-        <td><span class="badge ${w.prize_type === "grand" ? "badge-red" : "badge-gold"}">${w.prize_type === "grand" ? "รางวัลใหญ่" : "รางวัลธรรมดา"}</span></td>
         <td>${statusBadge}</td>
         <td>${escapeHtml(w.employee_id || "-")}</td>
         <td style="font-weight:600;">${escapeHtml(w.full_name)}</td>
