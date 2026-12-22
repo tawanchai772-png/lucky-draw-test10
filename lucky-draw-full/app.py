@@ -115,6 +115,7 @@ def refresh_remote_prize_snapshot() -> None:
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 
 DEFAULT_SETTINGS = {
+    "spin_seconds": 10,
     "event_name": "งานเลี้ยงสังสรรค์ปีใหม่ ประจำปี 2569",
     "org_name": "องค์กรของคุณ (Your Organization)",
     "org_logo": "",
@@ -219,6 +220,8 @@ def init_db() -> None:
         except sqlite3.OperationalError:
             pass
         conn.execute("UPDATE prizes SET initial_quantity = quantity WHERE initial_quantity IS NULL")
+        conn.execute("UPDATE prizes SET prize_type = 'normal' WHERE prize_type != 'normal'")
+        conn.execute("UPDATE winners SET prize_type = 'normal' WHERE prize_type != 'normal'")
         deduplicate_participants_in_db(conn)
     finally:
         conn.close()
@@ -785,7 +788,7 @@ def get_eligible_participants(conn: sqlite3.Connection, prize_id: int, prize_typ
     won_names = {
         (r["full_name"] or "").strip().lower()
         for r in conn.execute(
-            "SELECT full_name FROM winners WHERE COALESCE(claim_status, 'pending') != 'received'"
+            "SELECT full_name FROM winners"
         ).fetchall()
         if (r["full_name"] or "").strip()
     }
@@ -795,7 +798,6 @@ def get_eligible_participants(conn: sqlite3.Connection, prize_id: int, prize_typ
         WHERE NOT EXISTS (
             SELECT 1 FROM winners w
             WHERE w.participant_id = p.id
-              AND COALESCE(w.claim_status, 'pending') != 'received'
         )
         ORDER BY p.id ASC
         """
@@ -1197,7 +1199,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                         SELECT pr.*,
                                (SELECT COUNT(*) FROM winners w WHERE w.prize_id = pr.id AND COALESCE(w.status, 'won') = 'won') AS won_count
                         FROM prizes pr
-                        ORDER BY CASE WHEN pr.prize_type = 'grand' THEN 0 ELSE 1 END ASC, pr.sort_order ASC, pr.id ASC
+                        ORDER BY pr.sort_order ASC, pr.id ASC
                         """
                     ).fetchall()
                     prizes = []
@@ -1948,9 +1950,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
             if path == "/api/prizes":
                 body = self._read_json_body()
                 name = (body.get("name") or "").strip()
-                prize_type = body.get("prize_type", "normal")
-                if prize_type not in ("normal", "grand"):
-                    prize_type = "normal"
+                prize_type = "normal"  # one kind of prize only
                 quantity = max(1, int(body.get("quantity", 1)))
                 image_path = (body.get("image_path") or "").strip()
                 if image_path and image_path.startswith(("http://", "https://")):
@@ -1964,13 +1964,19 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 conn = get_db_connection()
                 ts = now_iso()
                 try:
+                    order_raw = body.get("sort_order")
+                    if order_raw in (None, ""):
+                        sort_order = conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM prizes").fetchone()[0]
+                    else:
+                        sort_order = max(1, int(order_raw))
                     cur = conn.execute(
                         """
-                        INSERT INTO prizes (name, prize_type, quantity, initial_quantity, image_path, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?)
+                        INSERT INTO prizes (name, prize_type, quantity, initial_quantity, image_path, sort_order, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
                         """,
-                        (name, prize_type, quantity, quantity, image_path, ts),
+                        (name, prize_type, quantity, quantity, image_path, sort_order, ts),
                     )
+                    bump_data_rev()  # projector shows the new prize straight away, no refresh needed
                     return self._send_json({"id": cur.lastrowid, "status": "saved", "timestamp": ts}, status=201)
                 finally:
                     conn.close()
@@ -2514,9 +2520,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 name = (body.get("name") or "").strip()
                 if not name:
                     return self._send_json({"error": "กรุณาระบุชื่อรางวัล"}, status=400)
-                prize_type = body.get("prize_type", "normal")
-                if prize_type not in ("normal", "grand"):
-                    prize_type = "normal"
+                prize_type = "normal"  # one kind of prize only
                 quantity = max(1, int(body.get("quantity", 1)))
                 image_path = (body.get("image_path") or "").strip()
                 if image_path and image_path.startswith(("http://", "https://")):
@@ -2531,6 +2535,9 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                         "SELECT COUNT(*) FROM winners WHERE prize_id = ? AND COALESCE(status, 'won') = 'won'", (pr_id,)
                     ).fetchone()[0]
                     quantity = max(quantity, won_now, 1)
+                    order_raw = body.get("sort_order")
+                    if order_raw not in (None, ""):
+                        conn.execute("UPDATE prizes SET sort_order = ? WHERE id = ?", (max(1, int(order_raw)), pr_id))
                     conn.execute(
                         "UPDATE prizes SET name = ?, prize_type = ?, quantity = ?, image_path = ? WHERE id = ?",
                         (name, prize_type, quantity, image_path, pr_id),

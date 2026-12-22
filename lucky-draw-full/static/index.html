@@ -343,6 +343,14 @@
             </select>
           </div>
           <div class="form-group">
+            <label>ระยะเวลาหมุนเร็วก่อนชะลอ (วินาที)</label>
+            <select id="setSpinSeconds">
+              <option value="3">3 วินาที (สั้น)</option>
+              <option value="5">5 วินาที</option>
+              <option value="10">10 วินาที (ค่าเริ่มต้น)</option>
+            </select>
+          </div>
+          <div class="form-group">
             <label>โลโก้องค์กร (อัปโหลดหรือใส่ URL)</label>
             <div style="display:flex;gap:8px;">
               <input id="setOrgLogo" class="input" style="flex:1;" placeholder="URL รูปภาพ หรืออัปโหลด" />
@@ -423,13 +431,8 @@
 
     <div class="pres-stage">
       <div class="pres-select-layout">
-        <aside class="pres-winners-side grand-side">
-          <div class="pres-side-title">
-            <span>👑 ผู้โชคดีรางวัลใหญ่</span>
-            <span id="presGrandWinCount" class="badge badge-red">0</span>
-          </div>
-          <div id="presGrandWinnersList" class="pres-side-list"></div>
-        </aside>
+        <div id="presGrandWinCount" class="hidden"></div>
+        <div id="presGrandWinnersList" class="hidden"></div>
         <div class="pres-center-col" style="width:100%;">
           <!-- Stage A: Select Prize -->
           <div id="presPrizeSelectView" style="width:100%;">
@@ -467,7 +470,8 @@
           <div id="drawBatchAutoExpandNote" class="hidden" style="font-size:0.84rem;color:#fbbf24;font-weight:600;"></div>
         </div>
         <div style="margin-top:24px;display:flex;justify-content:center;gap:14px;flex-wrap:wrap;">
-          <button id="btnStartDraw" class="btn btn-gold btn-lg" onclick="startLuckyDraw()">🚀 START เริ่มสุ่มรางวัล</button>
+          <button id="btnStartDraw" class="btn btn-outline btn-lg" onclick="startLuckyDraw()" title="ใช้เมื่อมือถือเชื่อมต่อแล้ว">📱 กดสุ่มด้วยโทรศัพท์</button>
+          <button id="btnStartFromScreen" class="btn btn-gold btn-lg" onclick="startLuckyDraw()">🎲 สุ่มเลยจากจอนี้</button>
           <button id="btnBackToPrizes" class="btn btn-outline btn-lg" onclick="backToPrizeSelect()">← กลับหน้ารายการรางวัล</button>
         </div>
         <div id="drawNoQuotaWarning" class="hidden" style="margin-top:14px;color:#ef4444;font-weight:700;font-size:0.98rem;">🔒 รางวัลนี้สุ่มครบจำนวนสูงสุดแล้ว — การเพิ่มจำนวนรางวัลทำได้ที่หลังบ้าน (โหมดผู้ดูแล) เท่านั้น</div>
@@ -475,7 +479,7 @@
         </div>
         <aside class="pres-winners-side normal-side">
           <div class="pres-side-title">
-            <span>🎁 ผู้โชคดีได้รับรางวัล</span>
+            <span>📋 ตารางผู้ได้รับรางวัล (รอรับ)</span>
             <span id="presNormalWinCount" class="badge badge-gold">0</span>
           </div>
           <div id="presNormalWinnersList" class="pres-side-list"></div>
@@ -822,12 +826,10 @@
           <label>ชื่อรางวัล *</label>
           <input id="prName" class="input" type="text" placeholder="เช่น iPhone 16 Pro Max" />
         </div>
+        <input id="prType" type="hidden" value="normal" />
         <div class="form-group">
-          <label>ประเภทรางวัล</label>
-          <select id="prType" onchange="onPrizeTypeChange()">
-            <option value="normal">รางวัลธรรมดา (Normal Lucky Draw)</option>
-            <option value="grand">รางวัลใหญ่ (Grand Prize)</option>
-          </select>
+          <label>ลำดับแสดงบนจอโปรเจกเตอร์ (1, 2, 3 …)</label>
+          <input id="prOrder" class="input" type="number" min="1" placeholder="ว่าง = ต่อท้ายอัตโนมัติ" />
         </div>
         <div class="form-group">
           <label>จำนวนผู้ได้รับรางวัล</label>
