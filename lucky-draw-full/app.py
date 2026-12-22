@@ -116,6 +116,8 @@ ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 
 DEFAULT_SETTINGS = {
     "spin_seconds": 5,
+    "spin_sound": "tick",
+    "win_sound": "fanfare",
     "event_name": "งานเลี้ยงสังสรรค์ปีใหม่ ประจำปี 2569",
     "org_name": "องค์กรของคุณ (Your Organization)",
     "org_logo": "",

@@ -528,6 +528,8 @@ function applySettingsToUI() {
   document.getElementById("setOrgLogo").value = s.org_logo || "";
   document.getElementById("setBgImage").value = s.bg_image || "";
   document.getElementById("setSoundEnabled").checked = !!s.sound_enabled;
+  document.getElementById("setSpinSound").value = s.spin_sound || "tick";
+  document.getElementById("setWinSound").value = s.win_sound || "fanfare";
   document.getElementById("setFireworksEnabled").checked = !!s.fireworks_enabled;
   document.getElementById("setConfettiEnabled").checked = !!s.confetti_enabled;
   document.getElementById("setShowPhotos").checked = s.show_photos !== false;
@@ -545,6 +547,8 @@ async function saveSettings() {
     org_logo: document.getElementById("setOrgLogo").value.trim(),
     bg_image: document.getElementById("setBgImage").value.trim(),
     sound_enabled: document.getElementById("setSoundEnabled").checked,
+    spin_sound: document.getElementById("setSpinSound").value,
+    win_sound: document.getElementById("setWinSound").value,
     fireworks_enabled: document.getElementById("setFireworksEnabled").checked,
     confetti_enabled: document.getElementById("setConfettiEnabled").checked,
     show_photos: document.getElementById("setShowPhotos").checked,
@@ -1112,15 +1116,14 @@ function renderPresentationPrizes() {
       const isGrand = pr.prize_type === "grand";
       return `
       <div class="prize-card ${isGrand ? "grand" : ""}">
+        <h3 class="prize-card-name">${escapeHtml(pr.name)}</h3>
         <img class="prize-img" src="${escapeHtml(pr.image_path || DEFAULT_PRIZE_IMG)}" onerror="this.src=\x27${DEFAULT_PRIZE_IMG}\x27" alt="${escapeHtml(pr.name)}" />
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span class="badge ${isGrand ? "badge-red" : "badge-gold"}">${isGrand ? "👑 GRAND PRIZE" : "🎁 รางวัลธรรมดา"}</span>
+        <p class="prize-card-eligible">ผู้มีสิทธิ์: ${pr.eligible_count} คน</p>
+        <div class="prize-card-left">
           <span class="badge badge-green">เหลือ ${pr.remaining_count} / ${pr.quantity}</span>
         </div>
-        <h3 style="font-size:1.3rem;font-weight:800;">${escapeHtml(pr.name)}</h3>
-        <p style="font-size:0.9rem;color:var(--text-muted);">ผู้มีสิทธิ์: ${pr.eligible_count} คน</p>
         ${pr.remaining_count > 0
-          ? `<button class="btn ${isGrand ? "btn-red" : "btn-gold"} btn-lg" onclick="selectPrizeForDraw(${pr.id})">🎯 เลือกรางวัลนี้เพื่อสุ่ม</button>`
+          ? `<button class="btn btn-gold btn-lg" onclick="selectPrizeForDraw(${pr.id})">🎯 เลือกรางวัลนี้เพื่อสุ่ม</button>`
           : `<button class="btn btn-outline btn-lg" disabled>✅ สุ่มครบจำนวนแล้ว</button>`}
       </div>
     `;
@@ -1568,6 +1571,7 @@ function startCelebrationFX() {
 let tickAudioCtx = null;
 function playTickSound() {
   if (!appState.settings || !appState.settings.sound_enabled) return;
+  if (appState.settings.spin_sound === "off") return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -1589,6 +1593,7 @@ function playTickSound() {
 
 function playFanfareSound() {
   if (!appState.settings.sound_enabled) return;
+  if (appState.settings.win_sound === "off") return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;

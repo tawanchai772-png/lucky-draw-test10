@@ -2623,3 +2623,28 @@ body.theme-midnight-champagne {
 #presDrawView { max-height: calc(100vh - 120px); }
 .draw-name-xl { font-size: clamp(1.6rem, min(3.6vw, 6vh), 3.4rem); }
 .draw-wheels { row-gap: 12px; }
+
+
+/* prize card: name on top, remaining count at the bottom */
+.prize-card { display: flex; flex-direction: column; gap: 10px; }
+.prize-card-name { font-size: 1.3rem; font-weight: 800; margin: 0; order: 0; }
+.prize-card .prize-img { order: 1; }
+.prize-card-eligible { font-size: 0.9rem; color: var(--text-muted); margin: 0; order: 2; }
+.prize-card-left { order: 3; }
+.prize-card .btn { order: 4; margin-top: auto; }
+
+
+/* ==================== SETTINGS: grouped cards ==================== */
+.set-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.set-card {
+  border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px;
+  background: var(--bg-surface); display: flex; flex-direction: column; gap: 12px;
+}
+.set-card-title { font-weight: 800; color: var(--gold-bright); font-size: 1.02rem; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.set-card .form-group { gap: 6px; }
+.set-card .form-group > label { font-weight: 700; font-size: 0.9rem; color: var(--text-muted); }
+.set-row { display: flex; gap: 8px; align-items: center; }
+.set-row .input { flex: 1; min-width: 0; }
+.set-upload { cursor: pointer; white-space: nowrap; }
+.set-check { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 0.95rem; }
+.set-check input { width: 18px; height: 18px; }

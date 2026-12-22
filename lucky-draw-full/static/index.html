@@ -314,74 +314,92 @@
           </div>
           <button class="btn btn-gold" onclick="openModal('manualModal')">เปิดคู่มือ</button>
         </div>
-        <div class="form-grid">
-          <div class="form-group">
-            <label>ชื่อกิจกรรม</label>
-            <input id="setEventName" class="input" type="text" />
-          </div>
-          <div class="form-group">
-            <label>ชื่อองค์กร</label>
-            <input id="setOrgName" class="input" type="text" />
-          </div>
-          <div class="form-group">
-            <label>ธีมสีหลัก</label>
-            <select id="setThemeColor"></select>
-          </div>
-
-          <div class="form-group">
-            <label>ความเร็ว Animation เปลี่ยนการ์ด</label>
-            <select id="setAnimSpeed">
-              <option value="smooth">นุ่มนวล (Smooth)</option>
-              <option value="normal">ปกติ (Normal)</option>
-              <option value="fast">กระชับ (Fast)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>ระยะเวลาหมุนเร็วก่อนชะลอ (วินาที)</label>
-            <select id="setSpinSeconds">
-              <option value="3">3 วินาที (สั้น)</option>
-              <option value="5">5 วินาที (ค่าเริ่มต้น)</option>
-              <option value="10">10 วินาที</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>โลโก้องค์กร (อัปโหลดหรือใส่ URL)</label>
-            <div style="display:flex;gap:8px;">
-              <input id="setOrgLogo" class="input" style="flex:1;" placeholder="URL รูปภาพ หรืออัปโหลด" />
-              <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-                อัปโหลด
-                <input type="file" accept=".jpg,.jpeg,.png,.webp" class="hidden" onchange="uploadBrandingImage(event, 'setOrgLogo')" />
-              </label>
+        <div class="set-groups">
+          <div class="set-card">
+            <div class="set-card-title">🏷️ ข้อมูลกิจกรรม</div>
+            <div class="form-group">
+              <label>ชื่อกิจกรรม</label>
+              <input id="setEventName" class="input" type="text" />
+            </div>
+            <div class="form-group">
+              <label>ชื่อองค์กร</label>
+              <input id="setOrgName" class="input" type="text" />
+            </div>
+            <div class="form-group">
+              <label>โลโก้องค์กร (อัปโหลดหรือใส่ URL)</label>
+              <div class="set-row">
+                <input id="setOrgLogo" class="input" placeholder="URL รูปภาพ หรืออัปโหลด" />
+                <label class="btn btn-outline btn-sm set-upload">
+                  อัปโหลด
+                  <input type="file" accept=".jpg,.jpeg,.png,.webp" class="hidden" onchange="uploadBrandingImage(event, 'setOrgLogo')" />
+                </label>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>ภาพพื้นหลังโปรเจกเตอร์ (อัปโหลดหรือใส่ URL)</label>
+              <div class="set-row">
+                <input id="setBgImage" class="input" placeholder="URL รูปภาพ หรืออัปโหลด" />
+                <label class="btn btn-outline btn-sm set-upload">
+                  อัปโหลด
+                  <input type="file" accept=".jpg,.jpeg,.png,.webp" class="hidden" onchange="uploadBrandingImage(event, 'setBgImage')" />
+                </label>
+              </div>
             </div>
           </div>
-          <div class="form-group">
-            <label>ภาพพื้นหลังโปรเจกเตอร์ (อัปโหลดหรือใส่ URL)</label>
-            <div style="display:flex;gap:8px;">
-              <input id="setBgImage" class="input" style="flex:1;" placeholder="URL รูปภาพ หรืออัปโหลด" />
-              <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-                อัปโหลด
-                <input type="file" accept=".jpg,.jpeg,.png,.webp" class="hidden" onchange="uploadBrandingImage(event, 'setBgImage')" />
-              </label>
+
+          <div class="set-card">
+            <div class="set-card-title">🎨 หน้าตาและการหมุน</div>
+            <div class="form-group">
+              <label>ธีมสีหลัก</label>
+              <select id="setThemeColor"></select>
+            </div>
+            <div class="form-group">
+              <label>ความเร็ว Animation เปลี่ยนการ์ด</label>
+              <select id="setAnimSpeed">
+                <option value="smooth">นุ่มนวล (Smooth)</option>
+                <option value="normal">ปกติ (Normal)</option>
+                <option value="fast">กระชับ (Fast)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>ระยะเวลาหมุนเร็วก่อนชะลอ (วินาที)</label>
+              <select id="setSpinSeconds">
+                <option value="3">3 วินาที (สั้น)</option>
+                <option value="5">5 วินาที (ค่าเริ่มต้น)</option>
+                <option value="10">10 วินาที</option>
+              </select>
+            </div>
+            <label class="set-check"><input type="checkbox" id="setShowPhotos" /> 🖼️ แสดงรูปภาพผู้เข้าร่วมระหว่างสุ่ม</label>
+          </div>
+
+          <div class="set-card">
+            <div class="set-card-title">🎆 เอฟเฟกต์</div>
+            <label class="set-check"><input type="checkbox" id="setFireworksEnabled" /> 🎆 เปิดเอฟเฟกต์พลุ (Fireworks)</label>
+            <label class="set-check"><input type="checkbox" id="setConfettiEnabled" /> 🎊 เปิดเอฟเฟกต์กระดาษโปรย (Confetti)</label>
+          </div>
+
+          <div class="set-card">
+            <div class="set-card-title">🔊 เสียง</div>
+            <label class="set-check"><input type="checkbox" id="setSoundEnabled" /> 🔊 เปิดเสียงประกอบและเสียงประกาศผู้โชคดี</label>
+            <div class="form-group">
+              <label>เสียงตอนหมุน</label>
+              <select id="setSpinSound">
+                <option value="tick">เสียงคลิกเดิมของระบบ</option>
+                <option value="off">ไม่มีเสียง</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>เสียงตอนได้รับรางวัล</label>
+              <select id="setWinSound">
+                <option value="fanfare">เสียงประกาศเดิมของระบบ</option>
+                <option value="off">ไม่มีเสียง</option>
+              </select>
             </div>
           </div>
         </div>
 
-        <div class="form-grid" style="margin-top:20px;">
-          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
-            <input type="checkbox" id="setSoundEnabled" /> 🔊 เปิดเสียงประกอบและเสียงประกาศผู้โชคดี
-          </label>
-          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
-            <input type="checkbox" id="setFireworksEnabled" /> 🎆 เปิดเอฟเฟกต์พลุ (Fireworks)
-          </label>
-          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
-            <input type="checkbox" id="setConfettiEnabled" /> 🎊 เปิดเอฟเฟกต์กระดาษโปรย (Confetti)
-          </label>
-          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
-            <input type="checkbox" id="setShowPhotos" /> 🖼️ แสดงรูปภาพผู้เข้าร่วมระหว่างสุ่ม
-          </label>
-        </div>
-        <div style="margin-top:18px;padding:14px 16px;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,0.03);">
-          <div style="font-weight:700;color:var(--gold-bright);margin-bottom:6px;">🏷️ คอลัมน์ที่แสดงใต้ชื่อบนจอสุ่ม / หน้าประกาศผล</div>
+        <div class="set-card" style="margin-top:16px;">
+          <div class="set-card-title">🏷️ คอลัมน์ที่แสดงใต้ชื่อบนจอสุ่ม / หน้าประกาศผล</div>
           <p style="font-size:0.84rem;color:var(--text-muted);margin-bottom:10px;">
             เลือกคอลัมน์ที่ต้องการให้แสดงใต้ชื่อผู้โชคดี (หากไม่เลือก ระบบจะแสดง ตำแหน่ง • แผนก เฉพาะที่มีข้อมูลโดยไม่ขึ้นเครื่องหมาย -)
           </p>
