@@ -2256,11 +2256,17 @@ body.theme-christmas::after {
   position: relative; width: 100%; overflow: hidden; border-radius: 14px;
   background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border);
 }
+.wheel-window { height: calc(var(--row-h, 84px) * 3); }
 .wheel-strip { position: absolute; left: 0; right: 0; top: 0; }
 .wheel-frame {
   position: absolute; left: 6px; right: 6px; border-radius: 12px; pointer-events: none;
   border: 2px solid var(--gold-bright);
+  top: var(--row-h, 84px); height: var(--row-h, 84px);
 }
+.draw-wheels[data-dense="1"] .wheel-row-name { font-size: 0.82rem; }
+.draw-wheels[data-dense="1"] .wheel-row-dept { display: none; }
+.draw-wheels[data-dense="1"] .wheel-row { gap: 8px; padding: 0 8px; }
+.draw-wheels[data-dense="1"] .wheel-status { margin-top: 4px; font-size: 0.82rem; }
 .wheel.stopped .wheel-frame { border-color: #4ade80; }
 .wheel.stopped .wheel-window { border-color: #4ade80; }
 .wheel-row {
@@ -2607,3 +2613,13 @@ body.theme-midnight-champagne {
 }
 .prize-form-vertical .input, .prize-form-vertical input[type="number"] { width: 100%; }
 .prize-form-vertical .form-group small { margin-top: 2px; }
+
+
+/* ==================== FIT THE SCREEN ==================== */
+.draw-avatar-xl {
+  width: clamp(110px, min(22vw, 26vh), 240px);
+  height: clamp(110px, min(22vw, 26vh), 240px);
+}
+#presDrawView { max-height: calc(100vh - 120px); }
+.draw-name-xl { font-size: clamp(1.6rem, min(3.6vw, 6vh), 3.4rem); }
+.draw-wheels { row-gap: 12px; }

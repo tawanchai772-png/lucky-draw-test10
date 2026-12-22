@@ -2516,11 +2516,10 @@ function buildWheelLoop(winner, chunk, imgSize) {
 
 // Fit the wheels into the space left on screen, so the stop button and the buttons below never fall off the page
 function fitWheelRows(shown, cols) {
-  const wrap = document.getElementById("drawPersonWrap");
-  const avail = Math.max(240, (wrap && wrap.clientHeight) || window.innerHeight * 0.45);
+  const avail = Math.max(220, window.innerHeight - 400);   // space left under the header, prize name and buttons
   const wheelRows = Math.max(1, Math.ceil(shown / cols));
-  const overhead = wheelRows * 40 + (wheelRows - 1) * 16 + 36;
-  wheelRowPx = Math.max(40, Math.min(92, Math.floor((avail - overhead) / (wheelRows * 3))));
+  const px = Math.floor((avail - wheelRows * 36 - (wheelRows - 1) * 16 - 28) / (wheelRows * 3));
+  wheelRowPx = Math.max(40, Math.min(92, px));
 }
 
 function buildDrawWheels(winners, decoys) {
@@ -2542,13 +2541,15 @@ function buildDrawWheels(winners, decoys) {
     const chunk = disjoint ? pool.slice(i * perWheel, (i + 1) * perWheel) : pool;
     const built = buildWheelLoop(winners[i], chunk, imgSize);
     html += `<div class="wheel" data-i="${i}" data-period="${built.period}" data-win="${built.winIndex}">
-      <div class="wheel-window" style="height:${wheelRowPx * 3}px;">
+      <div class="wheel-window">
         <div class="wheel-strip">${built.html}</div>
-        <div class="wheel-frame" style="top:${wheelRowPx}px;height:${wheelRowPx}px;"></div>
+        <div class="wheel-frame"></div>
       </div>
       <div class="wheel-status">หมุนอยู่...</div>
     </div>`;
   }
+  box.style.setProperty("--row-h", wheelRowPx + "px");
+  box.dataset.dense = wheelRowPx < 62 ? "1" : "0";
   box.innerHTML = html;
   box.classList.remove("hidden");
   wrap.classList.add("wheels-on");
@@ -3441,8 +3442,8 @@ function confirmAllUnclaimed() {
           st.acc = el.scrollTop;
           return;
         }
-        // Smooth ~26 px/sec upward scroll
-        st.acc += 26 * dt;
+        // Smooth ~40 px/sec upward scroll
+        st.acc += 40 * dt;
         if (st.acc >= maxScroll) {
           el.scrollTop = maxScroll;
           st.acc = 0;
