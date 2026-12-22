@@ -2656,3 +2656,28 @@ body.theme-midnight-champagne {
 .draw-action-row { background: transparent !important; }
 .draw-batch-hint { display: block; width: 100%; text-align: center; font-size: 0.86rem; color: var(--text-muted); }
 #presDrawView .btn.is-waiting { opacity: 0.55; }
+
+/* ==================== REMOVE THE EMPTY GAP UNDER THE WAITING TEXT ==================== */
+#drawRole:empty, #drawMetaChips:empty { display: none; margin: 0; }
+#drawPersonWrap .draw-name-xl { margin: 0; }
+.spin-stop-wrap { margin-top: 0; }
+.spin-stop-wrap:has(> .hidden) { display: none; }
+
+/* prize picture sits a little lower, away from the title above it */
+#drawPersonWrap > #drawAvatar { margin-top: 18px; }
+
+/* the detail line under the spin setting: same size as the labels above it, centred */
+.draw-batch-hint { font-size: 1.05rem; font-weight: 700; text-align: center; }
+
+/* prize name bar: as wide as its text, centred */
+.draw-prize-banner { width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; }
+
+/* controls (number, spin time, buttons) move up, right under the waiting text */
+#drawPersonWrap { justify-content: flex-start; }
+#drawBatchWrap { margin-top: 6px !important; }
+
+
+/* effects: one compact row at the bottom */
+.set-card-compact { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 12px 18px; }
+.set-card-compact .set-card-title { border: none; padding: 0; margin: 0; }
+.set-groups .set-card-compact { grid-column: 1 / -1; }

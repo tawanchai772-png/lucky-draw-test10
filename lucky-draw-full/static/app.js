@@ -528,6 +528,8 @@ function applySettingsToUI() {
   document.getElementById("setOrgLogo").value = s.org_logo || "";
   document.getElementById("setBgImage").value = s.bg_image || "";
   document.getElementById("setSoundEnabled").checked = !!s.sound_enabled;
+  if (String(s.spin_sound || "").startsWith("/uploads/")) addSoundOption("setSpinSound", s.spin_sound, "🎵 เสียงที่อัปโหลด");
+  if (String(s.win_sound || "").startsWith("/uploads/")) addSoundOption("setWinSound", s.win_sound, "🎵 เสียงที่อัปโหลด");
   document.getElementById("setSpinSound").value = s.spin_sound || "tick";
   document.getElementById("setWinSound").value = s.win_sound || "fanfare";
   document.getElementById("setFireworksEnabled").checked = !!s.fireworks_enabled;
@@ -588,6 +590,48 @@ async function uploadImageFile(file, category) {
   fd.append("category", category);
   const res = await apiFetch("/api/upload-image", { method: "POST", body: fd });
   return res.url;
+}
+
+async function uploadSoundFile(event, kind) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append("file", file);
+  try {
+    const res = await apiFetch("/api/upload-sound", { method: "POST", body: fd });
+    const selId = kind === "spin" ? "setSpinSound" : "setWinSound";
+    addSoundOption(selId, res.url, `🎵 ${file.name}`);
+    document.getElementById(selId).value = res.url;
+    showToast("อัปโหลดเสียงสำเร็จ กดบันทึกการตั้งค่าเพื่อใช้งาน");
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    event.target.value = "";
+  }
+}
+
+function addSoundOption(selId, value, label) {
+  const sel = document.getElementById(selId);
+  if (!sel || [...sel.options].some((o) => o.value === value)) return;
+  const opt = document.createElement("option");
+  opt.value = value;
+  opt.textContent = label;
+  sel.appendChild(opt);
+}
+
+// uploaded sounds are played from their file; the built-in sounds stay as they are
+const customAudio = { spin: null, win: null };
+function playCustomSound(kind, url) {
+  try {
+    const abs = new URL(url, location.href).href;
+    if (!customAudio[kind] || customAudio[kind].src !== abs) {
+      customAudio[kind] = new Audio(url);
+      customAudio[kind].volume = 0.7;
+    }
+    const a = customAudio[kind];
+    a.currentTime = 0;
+    a.play().catch(() => {});
+  } catch (_) {}
 }
 
 async function uploadBrandingImage(event, targetInputId) {
@@ -1572,6 +1616,10 @@ let tickAudioCtx = null;
 function playTickSound() {
   if (!appState.settings || !appState.settings.sound_enabled) return;
   if (appState.settings.spin_sound === "off") return;
+  if (String(appState.settings.spin_sound || "").startsWith("/uploads/")) {
+    playCustomSound("spin", appState.settings.spin_sound);
+    return;
+  }
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -1594,6 +1642,10 @@ function playTickSound() {
 function playFanfareSound() {
   if (!appState.settings.sound_enabled) return;
   if (appState.settings.win_sound === "off") return;
+  if (String(appState.settings.win_sound || "").startsWith("/uploads/")) {
+    playCustomSound("win", appState.settings.win_sound);
+    return;
+  }
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;

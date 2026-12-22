@@ -373,12 +373,6 @@
           </div>
 
           <div class="set-card">
-            <div class="set-card-title">🎆 เอฟเฟกต์</div>
-            <label class="set-check"><input type="checkbox" id="setFireworksEnabled" /> 🎆 เปิดเอฟเฟกต์พลุ (Fireworks)</label>
-            <label class="set-check"><input type="checkbox" id="setConfettiEnabled" /> 🎊 เปิดเอฟเฟกต์กระดาษโปรย (Confetti)</label>
-          </div>
-
-          <div class="set-card">
             <div class="set-card-title">🔊 เสียง</div>
             <label class="set-check"><input type="checkbox" id="setSoundEnabled" /> 🔊 เปิดเสียงประกอบและเสียงประกาศผู้โชคดี</label>
             <div class="form-group">
@@ -387,6 +381,7 @@
                 <option value="tick">เสียงคลิกเดิมของระบบ</option>
                 <option value="off">ไม่มีเสียง</option>
               </select>
+              <input type="file" accept=".mp3,.wav,.ogg,.m4a,audio/*" class="input" onchange="uploadSoundFile(event, 'spin')" />
             </div>
             <div class="form-group">
               <label>เสียงตอนได้รับรางวัล</label>
@@ -394,7 +389,14 @@
                 <option value="fanfare">เสียงประกาศเดิมของระบบ</option>
                 <option value="off">ไม่มีเสียง</option>
               </select>
+              <input type="file" accept=".mp3,.wav,.ogg,.m4a,audio/*" class="input" onchange="uploadSoundFile(event, 'win')" />
             </div>
+            <small style="color:var(--text-muted);">อัปโหลดเองได้ MP3 / WAV / OGG / M4A ขนาดไม่เกิน 2 MB</small>
+          </div>
+          <div class="set-card set-card-compact">
+            <div class="set-card-title">🎆 เอฟเฟกต์</div>
+            <label class="set-check"><input type="checkbox" id="setFireworksEnabled" /> 🎆 พลุ (Fireworks)</label>
+            <label class="set-check"><input type="checkbox" id="setConfettiEnabled" /> 🎊 กระดาษโปรย (Confetti)</label>
           </div>
         </div>
 

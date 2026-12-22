@@ -113,6 +113,9 @@ def refresh_remote_prize_snapshot() -> None:
 
 
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_SOUND_EXTS = {".mp3", ".wav", ".ogg", ".m4a"}
+SOUND_DIR = UPLOAD_DIR / "sounds"
+MAX_SOUND_BYTES = 2 * 1024 * 1024
 
 DEFAULT_SETTINGS = {
     "spin_seconds": 5,
@@ -1680,6 +1683,25 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 return self._send_json(resp_data, status=resp_status)
 
 
+            if path == "/api/upload-sound":
+                ctype = self.headers.get("Content-Type", "")
+                raw = self._read_raw_body()
+                if "multipart/form-data" not in ctype:
+                    return self._send_json({"error": "ส่งไฟล์เสียงแบบ multipart เท่านั้น"}, status=400)
+                fields, files = parse_multipart(ctype, raw)
+                f = files.get("file")
+                if not f:
+                    return self._send_json({"error": "ไม่พบไฟล์เสียง"}, status=400)
+                ext = Path(f["filename"]).suffix.lower()
+                if ext not in ALLOWED_SOUND_EXTS:
+                    return self._send_json({"error": "รองรับเฉพาะไฟล์ MP3, WAV, OGG และ M4A"}, status=400)
+                if len(f["data"]) > MAX_SOUND_BYTES:
+                    return self._send_json({"error": "ไฟล์เสียงต้องมีขนาดไม่เกิน 2 MB"}, status=400)
+                SOUND_DIR.mkdir(parents=True, exist_ok=True)
+                name = f"{uuid.uuid4().hex}{ext}"
+                (SOUND_DIR / name).write_bytes(f["data"])
+                return self._send_json({"url": f"/uploads/sounds/{name}", "status": "saved", "timestamp": now_iso()})
+
             if path == "/api/upload-image":
                 ctype = self.headers.get("Content-Type", "")
                 raw = self._read_raw_body()
@@ -2463,6 +2485,11 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 try:
                     conn.execute("BEGIN IMMEDIATE")
                     for k, v in body.items():
+                        if k in ("spin_sound", "win_sound"):
+                            v = str(v)
+                            allowed_builtin = ("tick", "off") if k == "spin_sound" else ("fanfare", "off")
+                            if v not in allowed_builtin and not (v.startswith("/uploads/sounds/") and ".." not in v):
+                                v = allowed_builtin[0]
                         if k in DEFAULT_SETTINGS:
                             conn.execute(
                                 "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
