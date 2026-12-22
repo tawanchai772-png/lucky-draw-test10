@@ -522,7 +522,9 @@ function applySettingsToUI() {
   document.getElementById("setThemeColor").value = s.theme_color || "gold-black";
   document.getElementById("setAnimSpeed").value = s.animation_speed || "normal";
   const spinSel = document.getElementById("setSpinSeconds");
-  if (spinSel) spinSel.value = String(s.spin_seconds || 10);
+  if (spinSel) spinSel.value = String(s.spin_seconds || 5);
+  const drawSpin = document.getElementById("drawSpinSelect");
+  if (drawSpin) drawSpin.value = String(s.spin_seconds || 5);
   document.getElementById("setOrgLogo").value = s.org_logo || "";
   document.getElementById("setBgImage").value = s.bg_image || "";
   document.getElementById("setSoundEnabled").checked = !!s.sound_enabled;
@@ -539,7 +541,7 @@ async function saveSettings() {
     org_name: document.getElementById("setOrgName").value.trim(),
     theme_color: document.getElementById("setThemeColor").value,
     animation_speed: document.getElementById("setAnimSpeed").value,
-    spin_seconds: Number(document.getElementById("setSpinSeconds")?.value) || 10,
+    spin_seconds: Number(document.getElementById("setSpinSeconds")?.value) || 5,
     org_logo: document.getElementById("setOrgLogo").value.trim(),
     bg_image: document.getElementById("setBgImage").value.trim(),
     sound_enabled: document.getElementById("setSoundEnabled").checked,
@@ -2331,7 +2333,7 @@ function updateRemoteStatusBadge(isConnected) {
 
 async function refreshAfterBackOfficeChange() {
   try {
-    await Promise.all([loadWinners(), loadPrizes()]);
+    await Promise.all([loadWinners(), loadPrizes(), loadSettings()]);
   } catch (_) {
     return;
   }
@@ -2420,7 +2422,7 @@ function handlePresentationRemoteSnapshot(snap) {
 
 /* -------------------- MULTI-WHEEL SPIN: photo + name per wheel, wheels stop one after another -------------------- */
 const WHEEL_MAX = 10;
-const WHEEL_ROW_H = 84;
+let wheelRowPx = 84;
 const WHEEL_SPIN_ROWS = 34;
 const WHEEL_STOP_GAP_MS = 750;
 const WHEEL_TOTAL_MS = 10000; // how long the whole spin lasts (last wheel stops here)
@@ -2431,11 +2433,12 @@ function wheelLayout(n) {
   return { cols, imgSize, winW: n === 1 ? 360 : n <= 2 ? 300 : n <= 4 ? 230 : n <= 6 ? 200 : 170 };
 }
 
-function buildWheelRow(person, imgSize) {
+function buildWheelRow(person, imgSize0) {
+  const imgSize = Math.max(28, Math.min(imgSize0, wheelRowPx - 8));
   const src = person ? avatarUrl(person.photo_path) : DEFAULT_AVATAR;
   const name = person ? person.full_name || "-" : "-";
   const dept = person ? formatPersonSubtitle(person) || "" : "";
-  return `<div class="wheel-row" style="height:${WHEEL_ROW_H}px;">
+  return `<div class="wheel-row" style="height:${wheelRowPx}px;">
     <img class="wheel-row-img" src="${escapeHtml(src)}" style="width:${imgSize}px;height:${imgSize}px;" onerror="this.src='${DEFAULT_AVATAR}'" alt="" />
     <div class="wheel-row-text"><div class="wheel-row-name">${escapeHtml(name)}</div><div class="wheel-row-dept">${escapeHtml(dept)}</div></div>
   </div>`;
@@ -2463,10 +2466,26 @@ function buildDecoyPool(winners, decoys) {
   return pool;
 }
 
-const WHEEL_FAST_MS = 10000;        // default fast spin before the wheels start to slow down
+const WHEEL_FAST_MS = 5000;         // default fast spin before the wheels start to slow down
 function spinFastMs() {
-  const n = Number(appState.settings && appState.settings.spin_seconds) || 10;
+  const n = Number(appState.settings && appState.settings.spin_seconds) || 5;
   return [3, 5, 10].includes(n) ? n * 1000 : WHEEL_FAST_MS;
+}
+async function setSpinSecondsFromDraw(v) {
+  const n = [3, 5, 10].includes(Number(v)) ? Number(v) : 5;
+  appState.settings = { ...(appState.settings || {}), spin_seconds: n };
+  const sel = document.getElementById("setSpinSeconds");
+  if (sel) sel.value = String(n);
+  try {
+    await apiFetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ spin_seconds: n }),
+    });
+    showToast(`ตั้งเวลาหมุนเร็วเป็น ${n} วินาทีแล้ว`);
+  } catch (err) {
+    showToast(err.message, true);
+  }
 }
 const WHEEL_SLOW_MIN_MS = 1800;     // shortest slow-down for one wheel
 const WHEEL_SLOW_MAX_MS = 4000;     // longest slow-down for one wheel
@@ -2495,12 +2514,22 @@ function buildWheelLoop(winner, chunk, imgSize) {
   return { html: rows, period, winIndex };
 }
 
+// Fit the wheels into the space left on screen, so the stop button and the buttons below never fall off the page
+function fitWheelRows(shown, cols) {
+  const wrap = document.getElementById("drawPersonWrap");
+  const avail = Math.max(240, (wrap && wrap.clientHeight) || window.innerHeight * 0.45);
+  const wheelRows = Math.max(1, Math.ceil(shown / cols));
+  const overhead = wheelRows * 40 + (wheelRows - 1) * 16 + 36;
+  wheelRowPx = Math.max(40, Math.min(92, Math.floor((avail - overhead) / (wheelRows * 3))));
+}
+
 function buildDrawWheels(winners, decoys) {
   const box = document.getElementById("drawWheels");
   const wrap = document.getElementById("drawPersonWrap");
   const note = document.getElementById("drawWheelsNote");
   const shown = Math.min(winners.length, WHEEL_MAX);
   const { cols, imgSize, winW } = wheelLayout(shown);
+  fitWheelRows(shown, cols);
   box.style.setProperty("--cols", cols);
   box.style.setProperty("--wheel-w", winW + "px");
   const pool = shuffleInPlace(buildDecoyPool(winners, decoys));
@@ -2513,9 +2542,9 @@ function buildDrawWheels(winners, decoys) {
     const chunk = disjoint ? pool.slice(i * perWheel, (i + 1) * perWheel) : pool;
     const built = buildWheelLoop(winners[i], chunk, imgSize);
     html += `<div class="wheel" data-i="${i}" data-period="${built.period}" data-win="${built.winIndex}">
-      <div class="wheel-window" style="height:${WHEEL_ROW_H * 3}px;">
+      <div class="wheel-window" style="height:${wheelRowPx * 3}px;">
         <div class="wheel-strip">${built.html}</div>
-        <div class="wheel-frame" style="top:${WHEEL_ROW_H}px;height:${WHEEL_ROW_H}px;"></div>
+        <div class="wheel-frame" style="top:${wheelRowPx}px;height:${wheelRowPx}px;"></div>
       </div>
       <div class="wheel-status">หมุนอยู่...</div>
     </div>`;
@@ -2642,7 +2671,7 @@ function runSyncedPresentationSpin(snap) {
         const p = posAt(r, now);
         // row k sits at top = (k - s) * ROW; the frame slot is one row down, so the landing row s must be shifted by -(s - 1) rows
         const s_ = r.period + mod(p, r.period);
-        r.strip.style.transform = `translateY(${(-(s_ - 1) * WHEEL_ROW_H).toFixed(1)}px)`;
+        r.strip.style.transform = `translateY(${(-(s_ - 1) * wheelRowPx).toFixed(1)}px)`;
         if (r.decel && now - r.decel.startAt >= r.decel.D) {
           r.done = true;
           r.el.classList.add("stopped");
@@ -3257,13 +3286,13 @@ function renderUnclaimedTable() {
             <img class="unclaimed-prize-img" src="${escapeHtml(prizeImgUrl)}" onerror="this.src='${DEFAULT_PRIZE_IMG}'" alt="" />
             <div>
               <div class="unclaimed-title" style="color:var(--gold-bright);">${escapeHtml(w.prize_name)}</div>
-              <div class="unclaimed-meta">${prizeTypeText}${w.prize_quantity ? ` • จำนวนรางวัล: ${w.prize_quantity}` : ""}${prizeDesc ? ` • ${escapeHtml(prizeDesc)}` : ""}</div>
+              ${prizeDesc ? `<div class="unclaimed-meta">${escapeHtml(prizeDesc)}</div>` : ""}
             </div>
           </div>
         </td>
         <td style="text-align:center;">${statusHtml}</td>
         <td style="text-align:center;">
-          <button class="btn btn-gold btn-sm" style="min-width:92px;font-weight:700;" onclick="confirmUnclaimedPickup(${w.id}, this)">✅ ยืนยัน</button>
+          <button class="btn btn-claim ok btn-sm" style="min-width:96px;font-weight:700;" onclick="confirmUnclaimedPickup(${w.id}, this)">✅ ยืนยัน</button>
         </td>
       </tr>`;
     })
@@ -3454,10 +3483,28 @@ document.addEventListener("click", (e) => {
 });
 
 
+const THEMES = [
+  { key: "christmas", label: "🎄 คริสต์มาส (เขียว-แดง-ทอง)" },
+  { key: "gold-black", label: "🖤 ทอง-ดำ หรูหรา" },
+  { key: "red-gold", label: "🍷 แดงไวน์-ทอง" },
+  { key: "navy-gold", label: "💠 น้ำเงิน-ทอง" },
+  { key: "midnight-champagne", label: "🌙 น้ำเงินเข้ม-แชมเปญ" },
+  { key: "light-modern", label: "☀️ สว่างทันสมัย" },
+];
+function fillThemeSelects() {
+  const opts = THEMES.map((t) => `<option value="${t.key}">${t.label}</option>`).join("");
+  ["setThemeColor", "presThemeSelect"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = opts;
+  });
+}
+fillThemeSelects();
+
 async function quickChangeTheme(themeKey) {
-  closeAllNavDropdowns();
   appState.settings = { ...(appState.settings || {}), theme_color: themeKey };
   document.body.className = `theme-${themeKey}`;
+  const presSel = document.getElementById("presThemeSelect");
+  if (presSel) presSel.value = themeKey;
   const themeSel = document.getElementById("setThemeColor");
   if (themeSel) themeSel.value = themeKey;
   if (typeof syncChristmasDecorations === "function") {
@@ -3470,11 +3517,6 @@ async function quickChangeTheme(themeKey) {
       body: JSON.stringify({ theme_color: themeKey }),
     });
   } catch (_) {}
-  const labels = {
-    christmas: "🎄 คริสต์มาส",
-    "gold-black": "🖤 ทอง-ดำ",
-    "wine-gold": "🍷 แดงไวน์-ทอง",
-    "navy-gold": "💠 น้ำเงิน-ทอง",
-  };
-  showToast(`เปลี่ยนธีมเป็น ${labels[themeKey] || themeKey} แล้ว`);
+  const t = THEMES.find((x) => x.key === themeKey);
+  showToast(`เปลี่ยนธีมเป็น ${t ? t.label : themeKey} แล้ว`);
 }

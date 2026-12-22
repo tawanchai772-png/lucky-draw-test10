@@ -325,13 +325,7 @@
           </div>
           <div class="form-group">
             <label>ธีมสีหลัก</label>
-            <select id="setThemeColor">
-              <option value="christmas">🎄 คริสต์มาส (Christmas Red, Green &amp; Gold)</option>
-              <option value="light-modern">สว่างทันสมัย (Modern Pearl &amp; Gold)</option>
-              <option value="gold-black">ทอง - ดำ (Premium Gold &amp; Black)</option>
-              <option value="red-gold">แดง - ทอง (Imperial Red &amp; Gold)</option>
-              <option value="midnight-champagne">น้ำเงินเข้ม - แชมเปญ (Midnight Champagne)</option>
-            </select>
+            <select id="setThemeColor"></select>
           </div>
 
           <div class="form-group">
@@ -346,8 +340,8 @@
             <label>ระยะเวลาหมุนเร็วก่อนชะลอ (วินาที)</label>
             <select id="setSpinSeconds">
               <option value="3">3 วินาที (สั้น)</option>
-              <option value="5">5 วินาที</option>
-              <option value="10">10 วินาที (ค่าเริ่มต้น)</option>
+              <option value="5">5 วินาที (ค่าเริ่มต้น)</option>
+              <option value="10">10 วินาที</option>
             </select>
           </div>
           <div class="form-group">
@@ -417,10 +411,10 @@
             <button id="presSoundBtn" type="button" class="nav-dropdown-item" onclick="toggleSoundQuick()">🔊 เสียง: เปิด</button>
             <div class="nav-dropdown-divider"></div>
             <div class="nav-dropdown-label">🎨 เลือกธีมหน้าจอ</div>
-            <button type="button" class="nav-dropdown-item" onclick="quickChangeTheme('christmas')">🎄 คริสต์มาส (เขียว-แดง-ทอง)</button>
-            <button type="button" class="nav-dropdown-item" onclick="quickChangeTheme('gold-black')">🖤 ทอง-ดำ หรูหรา</button>
-            <button type="button" class="nav-dropdown-item" onclick="quickChangeTheme('wine-gold')">🍷 แดงไวน์-ทอง</button>
-            <button type="button" class="nav-dropdown-item" onclick="quickChangeTheme('navy-gold')">💠 น้ำเงิน-ทอง</button>
+            <div class="nav-dropdown-item theme-pick" onclick="event.stopPropagation()">
+              <label for="presThemeSelect">🎨 เลือกธีม</label>
+              <select id="presThemeSelect" class="theme-pick-select" onchange="quickChangeTheme(this.value)"></select>
+            </div>
             <div class="nav-dropdown-divider"></div>
             <button type="button" class="nav-dropdown-item" onclick="closeAllNavDropdowns(); toggleFullscreen()">⛶ เต็มหน้าจอ</button>
             <button type="button" class="nav-dropdown-item" style="color:#fca5a5;" onclick="closeAllNavDropdowns(); switchMode('welcome')">🚪 ออกจากโปรเจคเตอร์</button>
@@ -467,9 +461,17 @@
             <input id="drawBatchInput" class="input" type="number" min="1" value="1" style="width:96px;text-align:center;font-weight:700;font-size:1.05rem;" />
             <span id="drawBatchMaxHint" style="font-size:0.86rem;color:var(--text-muted);"></span>
           </div>
+          <div style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;">
+            <label for="drawSpinSelect" style="font-weight:700;color:var(--gold-bright);">⏱ หมุนเร็วก่อนชะลอ:</label>
+            <select id="drawSpinSelect" onchange="setSpinSecondsFromDraw(this.value)" style="width:auto;">
+              <option value="3">3 วินาที</option>
+              <option value="5">5 วินาที</option>
+              <option value="10">10 วินาที</option>
+            </select>
+          </div>
           <div id="drawBatchAutoExpandNote" class="hidden" style="font-size:0.84rem;color:#fbbf24;font-weight:600;"></div>
         </div>
-        <div style="margin-top:24px;display:flex;justify-content:center;gap:14px;flex-wrap:wrap;">
+        <div id="drawActionRow" class="draw-action-row">
           <button id="btnStartDraw" class="btn btn-outline btn-lg" onclick="startLuckyDraw()" title="ใช้เมื่อมือถือเชื่อมต่อแล้ว">📱 กดสุ่มด้วยโทรศัพท์</button>
           <button id="btnStartFromScreen" class="btn btn-gold btn-lg" onclick="startLuckyDraw()">🎲 สุ่มเลยจากจอนี้</button>
           <button id="btnBackToPrizes" class="btn btn-outline btn-lg" onclick="backToPrizeSelect()">← กลับหน้ารายการรางวัล</button>
@@ -479,7 +481,7 @@
         </div>
         <aside class="pres-winners-side normal-side">
           <div class="pres-side-title">
-            <span>📋 ตารางผู้ได้รับรางวัล (รอรับ)</span>
+            <span>ผู้ได้รับรางวัล (รอรับ)</span>
             <span id="presNormalWinCount" class="badge badge-gold">0</span>
           </div>
           <div id="presNormalWinnersList" class="pres-side-list"></div>
@@ -821,7 +823,7 @@
         <button class="btn btn-outline btn-sm" onclick="closeModal('prizeModal')">✕</button>
       </div>
       <input type="hidden" id="editPrizeId" />
-      <div class="form-grid">
+      <div class="form-grid prize-form-vertical">
         <div class="form-group">
           <label>ชื่อรางวัล *</label>
           <input id="prName" class="input" type="text" placeholder="เช่น iPhone 16 Pro Max" />

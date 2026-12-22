@@ -115,7 +115,7 @@ def refresh_remote_prize_snapshot() -> None:
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 
 DEFAULT_SETTINGS = {
-    "spin_seconds": 10,
+    "spin_seconds": 5,
     "event_name": "งานเลี้ยงสังสรรค์ปีใหม่ ประจำปี 2569",
     "org_name": "องค์กรของคุณ (Your Organization)",
     "org_logo": "",
@@ -2467,6 +2467,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                                 (k, json.dumps(v, ensure_ascii=False)),
                             )
                     conn.execute("COMMIT")
+                    bump_data_rev()  # projector picks up theme / spin-time changes immediately
                     return self._send_json({"settings": get_all_settings(conn), "status": "saved", "timestamp": ts})
                 except Exception as e:
                     conn.execute("ROLLBACK")

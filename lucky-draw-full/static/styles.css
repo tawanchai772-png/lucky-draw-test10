@@ -2533,9 +2533,77 @@ body.theme-christmas::after {
 .normal-side .pres-side-title { font-size: 0.98rem; margin-bottom: 8px; padding-bottom: 6px; }
 .normal-side .pres-side-list { gap: 6px; }
 .normal-side .pres-side-item {
-  flex-direction: row; align-items: center; text-align: left; gap: 8px; padding: 6px 8px; border-radius: 10px;
+  flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 8px 8px; border-radius: 10px;
 }
-.normal-side .pres-side-item img { width: 40px; height: 40px; border-width: 2px; }
-.normal-side .pres-side-name { font-size: 0.86rem; line-height: 1.2; }
-.normal-side .pres-side-prize, .normal-side .pres-side-sub { font-size: 0.74rem; margin-top: 0; }
-.normal-side .pres-side-item > div { min-width: 0; }
+.normal-side .pres-side-item img { width: 52px; height: 52px; border-width: 2px; }
+.normal-side .pres-side-name { font-size: 0.9rem; line-height: 1.2; }
+.normal-side .pres-side-sub { font-size: 0.74rem; margin-top: 0; }
+.normal-side .pres-side-item > div { min-width: 0; width: 100%; }
+
+
+/* ==================== THEMES: every theme sets the full colour set ==================== */
+body.theme-gold-black {
+  --bg-main: #09090f; --bg-surface: rgba(20, 20, 32, 0.88); --bg-card: rgba(28, 28, 44, 0.92);
+  --gold: #d4af37; --gold-bright: #ffd700; --gold-soft: rgba(212, 175, 55, 0.2);
+  --red: #b21828; --red-bright: #e02438; --text-main: #ffffff; --text-muted: #b8b8c8;
+  --border: rgba(212, 175, 55, 0.28);
+}
+body.theme-red-gold {
+  --bg-main: #18060a; --bg-surface: rgba(38, 10, 16, 0.9); --bg-card: rgba(52, 14, 22, 0.92);
+  --gold: #e0b84a; --gold-bright: #ffd98a; --gold-soft: rgba(224, 184, 74, 0.2);
+  --red: #8e1020; --red-bright: #c8203a; --text-main: #ffffff; --text-muted: #e7c9c9;
+  --border: rgba(255, 215, 0, 0.35);
+}
+body.theme-navy-gold {
+  --bg-main: #07122a; --bg-surface: rgba(12, 26, 56, 0.9); --bg-card: rgba(18, 36, 72, 0.92);
+  --gold: #d4af37; --gold-bright: #ffd700; --gold-soft: rgba(212, 175, 55, 0.2);
+  --red: #b21828; --red-bright: #e02438; --text-main: #ffffff; --text-muted: #c4d2ee;
+  --border: rgba(212, 175, 55, 0.35);
+}
+body.theme-midnight-champagne {
+  --bg-main: #070d1a; --bg-surface: rgba(14, 24, 46, 0.9); --bg-card: rgba(20, 34, 62, 0.92);
+  --gold: #e5c687; --gold-bright: #f7e3b5; --gold-soft: rgba(229, 198, 135, 0.2);
+  --red: #9b2335; --red-bright: #c93a50; --text-main: #ffffff; --text-muted: #c6cde0;
+  --border: rgba(229, 198, 135, 0.35);
+}
+.theme-pick { display: flex; flex-direction: column; gap: 6px; cursor: default; }
+.theme-pick label { font-size: 0.85rem; color: var(--gold-bright); font-weight: 700; }
+.theme-pick-select { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-main); font: inherit; }
+
+/* ==================== DRAW SCREEN: everything fits the window ==================== */
+#presDrawView {
+  display: flex; flex-direction: column;
+  max-height: calc(100vh - 150px); overflow: hidden;
+}
+#drawPersonWrap { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+#drawBatchWrap { flex-shrink: 0; }
+.draw-action-row {
+  flex-shrink: 0; margin-top: 10px; padding: 10px 0 2px;
+  display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;
+  background: var(--bg-surface);
+}
+.draw-action-row .btn { white-space: nowrap; }
+#btnStopAndPick { white-space: nowrap; }
+@media (max-height: 760px) {
+  .draw-action-row { gap: 8px; }
+  .draw-action-row .btn { padding: 9px 14px; font-size: 0.92rem; }
+}
+
+/* ==================== PENDING WINNERS: tidy buttons ==================== */
+.unclaimed-batch-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.unclaimed-batch-actions .btn { white-space: nowrap; }
+
+/* ==================== PRIZE FORM: one field per row, top to bottom ==================== */
+.prize-form-vertical {
+  grid-template-columns: 1fr !important;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg-surface);
+}
+.prize-form-vertical .form-group > label {
+  font-weight: 700; color: var(--gold-bright); margin-bottom: 4px; font-size: 0.92rem;
+}
+.prize-form-vertical .input, .prize-form-vertical input[type="number"] { width: 100%; }
+.prize-form-vertical .form-group small { margin-top: 2px; }
