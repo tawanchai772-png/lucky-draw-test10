@@ -2318,11 +2318,12 @@ function applyDrawRemoteReadyUI(noQuotaOverride = null, eligOverride = null) {
       fnEl.classList.remove("ready-remote");
       fnEl.classList.add("waiting-remote");
       fnEl.textContent = "⏳ กำลังรอผู้สุ่ม...";
-      if (roleEl) roleEl.textContent = "กรุณาเชื่อมต่อมือถือเพื่อเริ่มสุ่ม (ปุ่มถูกล็อคไว้ชั่วคราว)";
+      if (roleEl) roleEl.textContent = "";
     }
   }
   if (btn) {
-    btn.disabled = !connected || noQuota || eligCnt <= 0;
+    btn.disabled = noQuota || eligCnt <= 0;          // stays clickable; a popup explains when no phone is connected
+    btn.classList.toggle("is-waiting", !connected);
   }
   const fs = document.getElementById("btnStartFromScreen");
   if (fs) fs.disabled = noQuota || eligCnt <= 0;
@@ -2476,6 +2477,14 @@ function spinFastMs() {
   const n = Number(appState.settings && appState.settings.spin_seconds) || 5;
   return [3, 5, 10].includes(n) ? n * 1000 : WHEEL_FAST_MS;
 }
+function onPhoneStartClick() {
+  if (!remoteSync.isConnected) {
+    openModal("phoneNeedModal");
+    return;
+  }
+  startLuckyDraw();
+}
+
 async function setSpinSecondsFromDraw(v) {
   const n = [3, 5, 10].includes(Number(v)) ? Number(v) : 5;
   appState.settings = { ...(appState.settings || {}), spin_seconds: n };

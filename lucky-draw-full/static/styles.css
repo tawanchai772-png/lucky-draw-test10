@@ -2648,3 +2648,11 @@ body.theme-midnight-champagne {
 .set-upload { cursor: pointer; white-space: nowrap; }
 .set-check { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 0.95rem; }
 .set-check input { width: 18px; height: 18px; }
+
+
+/* ==================== DRAW SCREEN: tidy sizes ==================== */
+.draw-name-xl.waiting-remote, .draw-name-xl.ready-remote { font-size: clamp(1.1rem, min(2.4vw, 3.6vh), 2rem); }
+.draw-avatar-xl { width: clamp(90px, min(16vw, 20vh), 180px); height: clamp(90px, min(16vw, 20vh), 180px); }
+.draw-action-row { background: transparent !important; }
+.draw-batch-hint { display: block; width: 100%; text-align: center; font-size: 0.86rem; color: var(--text-muted); }
+#presDrawView .btn.is-waiting { opacity: 0.55; }

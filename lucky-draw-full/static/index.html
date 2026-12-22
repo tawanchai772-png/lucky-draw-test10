@@ -477,7 +477,6 @@
           <div style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;">
             <label for="drawBatchInput" style="font-weight:700;color:var(--gold-bright);">จำนวนสุ่มรอบนี้:</label>
             <input id="drawBatchInput" class="input" type="number" min="1" value="1" style="width:96px;text-align:center;font-weight:700;font-size:1.05rem;" />
-            <span id="drawBatchMaxHint" style="font-size:0.86rem;color:var(--text-muted);"></span>
           </div>
           <div style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;">
             <label for="drawSpinSelect" style="font-weight:700;color:var(--gold-bright);">⏱ หมุนเร็วก่อนชะลอ:</label>
@@ -487,10 +486,11 @@
               <option value="10">10 วินาที</option>
             </select>
           </div>
+          <span id="drawBatchMaxHint" class="draw-batch-hint"></span>
           <div id="drawBatchAutoExpandNote" class="hidden" style="font-size:0.84rem;color:#fbbf24;font-weight:600;"></div>
         </div>
         <div id="drawActionRow" class="draw-action-row">
-          <button id="btnStartDraw" class="btn btn-outline btn-lg" onclick="startLuckyDraw()" title="ใช้เมื่อมือถือเชื่อมต่อแล้ว">📱 กดสุ่มด้วยโทรศัพท์</button>
+          <button id="btnStartDraw" class="btn btn-outline btn-lg" onclick="onPhoneStartClick()" title="ใช้เมื่อมือถือเชื่อมต่อแล้ว">📱 กดสุ่มด้วยโทรศัพท์</button>
           <button id="btnStartFromScreen" class="btn btn-gold btn-lg" onclick="startLuckyDraw()">🎲 สุ่มเลยจากจอนี้</button>
           <button id="btnBackToPrizes" class="btn btn-outline btn-lg" onclick="backToPrizeSelect()">← กลับหน้ารายการรางวัล</button>
         </div>
@@ -580,6 +580,18 @@
       <div class="saving-progress-bar">
         <div class="saving-progress-bar-fill"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- Phone not connected popup -->
+  <div id="phoneNeedModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:420px;text-align:center;">
+      <div class="modal-header">
+        <h3 class="modal-title">📱 ยังไม่ได้เชื่อมต่อมือถือ</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('phoneNeedModal')">✕</button>
+      </div>
+      <p style="font-size:1.05rem;font-weight:700;margin:14px 0 18px;">กรุณาเชื่อมต่อมือถือเพื่อเริ่มสุ่ม (ปุ่มถูกล็อคไว้ชั่วคราว)</p>
+      <button class="btn btn-gold" onclick="closeModal('phoneNeedModal')">ตกลง</button>
     </div>
   </div>
 
