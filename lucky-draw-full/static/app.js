@@ -90,8 +90,39 @@ async function submitPin() {
 async function checkRemotePinOnOpen() {
   try {
     const st = await fetch("/api/remote-auth/status").then((r) => r.json());
-    if (st.required && !st.authenticated) openPinModal();
+    const box = document.getElementById("remotePinInline");
+    if (st.required && !st.authenticated) {
+      box?.classList.remove("hidden");
+      setTimeout(() => document.getElementById("remotePinInlineInput")?.focus(), 50);
+    } else {
+      box?.classList.add("hidden");
+    }
   } catch (_) {}
+}
+
+async function submitPinInline() {
+  const inp = document.getElementById("remotePinInlineInput");
+  const err = document.getElementById("remotePinInlineError");
+  try {
+    const res = await fetch("/api/remote-auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: inp.value }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "PIN ไม่ถูกต้อง");
+    document.getElementById("remotePinInline")?.classList.add("hidden");
+    inp.value = "";
+    err?.classList.add("hidden");
+    showSaveFx("ยืนยัน PIN แล้ว");
+  } catch (e) {
+    if (err) {
+      err.textContent = e.message;
+      err.classList.remove("hidden");
+    }
+    inp.value = "";
+    inp.focus();
+  }
 }
 
 // ----- back office: choose the PIN -----
@@ -278,6 +309,34 @@ function showToast(msg, isError = false) {
   window._toastTimer = setTimeout(() => el.classList.add("hidden"), 3800);
 }
 
+let saveFxTimer = null;
+function showSaveFx(msg = "บันทึกเรียบร้อย") {
+  let el = document.getElementById("saveFx");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "saveFx";
+    el.className = "save-fx hidden";
+    el.innerHTML = `<div class="save-fx-card">
+      <svg viewBox="0 0 64 64" class="save-fx-check" aria-hidden="true">
+        <circle cx="32" cy="32" r="29"/><path d="M19 33 l9 9 l18 -20"/>
+      </svg>
+      <div class="save-fx-text"></div></div>`;
+    el.addEventListener("click", hideSaveFx);
+    document.body.appendChild(el);
+  }
+  el.querySelector(".save-fx-text").textContent = msg;
+  el.classList.remove("hidden", "show");
+  void el.offsetWidth;            // restart the animation
+  el.classList.add("show");
+  clearTimeout(saveFxTimer);
+  saveFxTimer = setTimeout(hideSaveFx, 1400);
+}
+function hideSaveFx() {
+  document.getElementById("saveFx")?.classList.add("hidden");
+}
+// live actions (spinning, heartbeat, login checks) must not pop up a save card
+const SAVE_FX_SKIP = /\/api\/(remote\/|draw\/|remote-auth\/|auth\/)|heartbeat|reveal/;
+
 async function apiFetch(url, options = {}) {
   const isMutation = options.method && options.method !== "GET";
   if (isMutation) setSaveStatus("saving", "กำลังบันทึก...");
@@ -295,6 +354,7 @@ async function apiFetch(url, options = {}) {
       throw new Error(data.error || `HTTP ${res.status}`);
     }
     if (isMutation) setSaveStatus("saved", "บันทึกสำเร็จ ✓");
+    if (isMutation && !SAVE_FX_SKIP.test(url)) showSaveFx("บันทึกเรียบร้อย");
     return data;
   } catch (err) {
     if (isMutation) setSaveStatus("error", "บันทึกไม่สำเร็จ ✕");

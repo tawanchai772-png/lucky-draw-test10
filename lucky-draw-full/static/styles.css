@@ -2675,3 +2675,43 @@ body.theme-midnight-champagne {
 .set-card-compact { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 12px 18px; }
 .set-card-compact .set-card-title { border: none; padding: 0; margin: 0; }
 .set-groups .set-card-compact { grid-column: 1 / -1; }
+
+
+/* ==================== PHONE PIN BOX ==================== */
+.remote-pin-inline {
+  margin: 12px 14px 0; padding: 14px; border-radius: 16px;
+  border: 1px solid var(--gold); background: var(--bg-surface);
+}
+.remote-pin-title { font-weight: 800; color: var(--gold-bright); margin-bottom: 10px; text-align: center; }
+.remote-pin-row { display: flex; gap: 8px; }
+.remote-pin-row .input { flex: 1; min-width: 0; font-size: 1.2rem; letter-spacing: 3px; text-align: center; }
+.remote-pin-error { margin-top: 8px; color: #dc2626; font-size: 0.9rem; text-align: center; }
+.remote-pin-inline.hidden, .remote-pin-error.hidden { display: none; }
+
+/* ==================== SAVE ANIMATION ==================== */
+.save-fx {
+  position: fixed; inset: 0; z-index: 1200;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.25); cursor: pointer;
+}
+.save-fx.hidden { display: none; }
+.save-fx-card {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 28px 36px; border-radius: 22px; min-width: 220px;
+  background: var(--bg-card); border: 2px solid var(--gold);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  animation: saveFxPop 0.42s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.save-fx-check { width: 84px; height: 84px; }
+.save-fx-check circle { fill: none; stroke: #22c55e; stroke-width: 3; stroke-dasharray: 190; stroke-dashoffset: 190; animation: saveFxRing 0.5s ease-out forwards; }
+.save-fx-check path { fill: none; stroke: #22c55e; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: saveFxTick 0.35s 0.45s ease-out forwards; }
+.save-fx-text { font-size: 1.15rem; font-weight: 800; color: var(--text-main); }
+.save-fx.show .save-fx-card { animation: saveFxPop 0.42s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes saveFxPop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes saveFxRing { to { stroke-dashoffset: 0; } }
+@keyframes saveFxTick { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .save-fx-card, .save-fx-check * { animation: none !important; stroke-dashoffset: 0 !important; } }
+
+/* ==================== DRAW VIEW: text no longer clipped ==================== */
+#drawPersonWrap { overflow: visible !important; flex: 0 0 auto; }
+#presDrawView { overflow-y: auto !important; }
