@@ -585,6 +585,18 @@
     </div>
   </div>
 
+  <!-- Phone PIN gate: full screen, centred, blocks every control until the PIN is entered -->
+  <div id="remotePinInline" class="remote-pin-gate hidden">
+    <div class="remote-pin-card">
+      <div class="remote-pin-icon">🔐</div>
+      <div class="remote-pin-title">กรุณาใส่รหัส PIN ก่อน</div>
+      <div class="remote-pin-sub">ต้องใส่รหัสก่อนจึงจะกดสุ่มหรือเลือกรางวัลได้</div>
+      <input id="remotePinInlineInput" class="input remote-pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="• • • •" onkeydown="if(event.key==='Enter')submitPinInline()" />
+      <div id="remotePinInlineError" class="remote-pin-error hidden"></div>
+      <button type="button" class="btn btn-gold btn-lg remote-pin-submit" onclick="submitPinInline()">ยืนยันรหัส</button>
+    </div>
+  </div>
+
   <!-- Phone not connected popup -->
   <div id="phoneNeedModal" class="modal-backdrop hidden">
     <div class="modal-box" style="max-width:420px;text-align:center;">
@@ -919,14 +931,6 @@
 
     <!-- ==================== MOBILE REMOTE CONTROLLER MODE ==================== -->
   <div id="remoteControlMode" class="remote-screen hidden">
-    <div id="remotePinInline" class="remote-pin-inline hidden">
-      <div class="remote-pin-title">🔑 กรุณาใส่รหัส PIN เพื่อสั่งสุ่ม</div>
-      <div class="remote-pin-row">
-        <input id="remotePinInlineInput" class="input" type="password" inputmode="numeric" autocomplete="off" placeholder="รหัส PIN" onkeydown="if(event.key==='Enter')submitPinInline()" />
-        <button type="button" class="btn btn-gold" onclick="submitPinInline()">ยืนยัน</button>
-      </div>
-      <div id="remotePinInlineError" class="remote-pin-error hidden"></div>
-    </div>
     <header class="remote-header">
       <div>
         <div id="remoteEventName" class="remote-title" onclick="window.location.href='/'" style="cursor:pointer;" title="คลิกเพื่อกลับหน้าแรก">📱 รีโมทกดสุ่มรางวัล</div>

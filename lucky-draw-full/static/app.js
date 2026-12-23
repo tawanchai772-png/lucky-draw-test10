@@ -51,7 +51,23 @@ function isPhoneRemoteClient() {
   };
 })();
 
+function showPinGate() {
+  const gate = document.getElementById("remotePinInline");
+  if (!gate) return;
+  gate.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  setTimeout(() => document.getElementById("remotePinInlineInput")?.focus(), 50);
+}
+function hidePinGate() {
+  document.getElementById("remotePinInline")?.classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
 function openPinModal() {
+  if (remoteSync.isRemote) {
+    showPinGate();
+    return;
+  }
   const modal = document.getElementById("pinModal");
   if (!modal || !modal.classList.contains("hidden")) return;
   const inp = document.getElementById("pinInput");
@@ -90,13 +106,8 @@ async function submitPin() {
 async function checkRemotePinOnOpen() {
   try {
     const st = await fetch("/api/remote-auth/status").then((r) => r.json());
-    const box = document.getElementById("remotePinInline");
-    if (st.required && !st.authenticated) {
-      box?.classList.remove("hidden");
-      setTimeout(() => document.getElementById("remotePinInlineInput")?.focus(), 50);
-    } else {
-      box?.classList.add("hidden");
-    }
+    if (st.required && !st.authenticated) showPinGate();
+    else hidePinGate();
   } catch (_) {}
 }
 
@@ -111,10 +122,10 @@ async function submitPinInline() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "PIN ไม่ถูกต้อง");
-    document.getElementById("remotePinInline")?.classList.add("hidden");
+    hidePinGate();
     inp.value = "";
     err?.classList.add("hidden");
-    showSaveFx("ยืนยัน PIN แล้ว");
+    showToast("✅ ยืนยันรหัสแล้ว เริ่มใช้งานได้เลย");
   } catch (e) {
     if (err) {
       err.textContent = e.message;

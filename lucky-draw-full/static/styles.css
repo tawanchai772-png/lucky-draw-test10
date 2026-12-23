@@ -2678,15 +2678,27 @@ body.theme-midnight-champagne {
 
 
 /* ==================== PHONE PIN BOX ==================== */
-.remote-pin-inline {
-  margin: 12px 14px 0; padding: 14px; border-radius: 16px;
-  border: 1px solid var(--gold); background: var(--bg-surface);
+.remote-pin-gate {
+  position: fixed; inset: 0; z-index: 3000;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(6px);
 }
+.remote-pin-gate.hidden { display: none; }
+.remote-pin-card {
+  width: min(92vw, 380px); padding: 26px 22px; border-radius: 22px; text-align: center;
+  background: var(--bg-card); border: 2px solid var(--gold);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  display: flex; flex-direction: column; gap: 12px; align-items: stretch;
+  animation: saveFxPop 0.4s cubic-bezier(.2, 1.3, .4, 1) both;
+}
+.remote-pin-icon { font-size: 2.6rem; }
+.remote-pin-title { font-size: 1.25rem; font-weight: 800; color: var(--gold-bright); }
+.remote-pin-sub { font-size: 0.92rem; color: var(--text-muted); }
+.remote-pin-input { font-size: 1.6rem; letter-spacing: 6px; text-align: center; }
+.remote-pin-submit { width: 100%; }
 .remote-pin-title { font-weight: 800; color: var(--gold-bright); margin-bottom: 10px; text-align: center; }
-.remote-pin-row { display: flex; gap: 8px; }
-.remote-pin-row .input { flex: 1; min-width: 0; font-size: 1.2rem; letter-spacing: 3px; text-align: center; }
-.remote-pin-error { margin-top: 8px; color: #dc2626; font-size: 0.9rem; text-align: center; }
-.remote-pin-inline.hidden, .remote-pin-error.hidden { display: none; }
+.remote-pin-error { color: #dc2626; font-size: 0.92rem; font-weight: 700; }
+.remote-pin-error.hidden { display: none; }
 
 /* ==================== SAVE ANIMATION ==================== */
 .save-fx {
