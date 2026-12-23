@@ -120,6 +120,8 @@ MAX_SOUND_BYTES = 2 * 1024 * 1024
 DEFAULT_SETTINGS = {
     "spin_seconds": 5,
     "spin_sound": "tick",
+    "page_title": "",
+    "favicon_url": "",
     "win_sound": "fanfare",
     "event_name": "งานเลี้ยงสังสรรค์ปีใหม่ ประจำปี 2569",
     "org_name": "องค์กรของคุณ (Your Organization)",

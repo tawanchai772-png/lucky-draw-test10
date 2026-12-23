@@ -561,6 +561,19 @@ async function loadSettings() {
   renderDisplayColumnsSelector();
 }
 
+const DEFAULT_FAVICON = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>";
+const DEFAULT_PAGE_TITLE = "ระบบสุ่มจับรางวัลปีใหม่ | New Year Lucky Draw";
+function applyBrowserTabIdentity(s) {
+  document.title = (s && s.page_title) || DEFAULT_PAGE_TITLE;
+  let link = document.querySelector("link[rel='icon']");
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "icon";
+    document.head.appendChild(link);
+  }
+  link.href = (s && s.favicon_url) || DEFAULT_FAVICON;
+}
+
 function applySettingsToUI() {
   const s = appState.settings;
   document.body.className = `theme-${s.theme_color || "gold-black"}`;
@@ -598,6 +611,9 @@ function applySettingsToUI() {
   if (drawSpin) drawSpin.value = String(s.spin_seconds || 5);
   document.getElementById("setOrgLogo").value = s.org_logo || "";
   document.getElementById("setBgImage").value = s.bg_image || "";
+  document.getElementById("setPageTitle").value = s.page_title || "";
+  document.getElementById("setFavicon").value = s.favicon_url || "";
+  applyBrowserTabIdentity(s);
   document.getElementById("setSoundEnabled").checked = !!s.sound_enabled;
   if (String(s.spin_sound || "").startsWith("/uploads/")) addSoundOption("setSpinSound", s.spin_sound, "🎵 เสียงที่อัปโหลด");
   if (String(s.win_sound || "").startsWith("/uploads/")) addSoundOption("setWinSound", s.win_sound, "🎵 เสียงที่อัปโหลด");
@@ -619,6 +635,8 @@ async function saveSettings() {
     spin_seconds: Number(document.getElementById("setSpinSeconds")?.value) || 5,
     org_logo: document.getElementById("setOrgLogo").value.trim(),
     bg_image: document.getElementById("setBgImage").value.trim(),
+    page_title: document.getElementById("setPageTitle").value.trim(),
+    favicon_url: document.getElementById("setFavicon").value.trim(),
     sound_enabled: document.getElementById("setSoundEnabled").checked,
     spin_sound: document.getElementById("setSpinSound").value,
     win_sound: document.getElementById("setWinSound").value,

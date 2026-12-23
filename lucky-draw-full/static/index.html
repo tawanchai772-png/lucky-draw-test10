@@ -337,6 +337,20 @@
                 </label>
               </div>
             </div>
+            <div class="form-group">
+              <label>ชื่อที่แสดงบนแท็บเบราว์เซอร์</label>
+              <input id="setPageTitle" class="input" type="text" placeholder="เว้นว่าง = ใช้ชื่อเริ่มต้นของระบบ" />
+            </div>
+            <div class="form-group">
+              <label>ไอคอนบนแท็บเบราว์เซอร์ (favicon)</label>
+              <div class="set-row">
+                <input id="setFavicon" class="input" placeholder="URL รูปภาพ หรืออัปโหลด (แนะนำ 64×64 พิกเซล)" />
+                <label class="btn btn-outline btn-sm set-upload">
+                  อัปโหลด
+                  <input type="file" accept=".png,.jpg,.jpeg,.webp,.svg,.ico" class="hidden" onchange="uploadBrandingImage(event, 'setFavicon')" />
+                </label>
+              </div>
+            </div>
           </div>
 
           <div class="set-card">
