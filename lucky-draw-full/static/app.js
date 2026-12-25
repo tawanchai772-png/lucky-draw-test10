@@ -3981,12 +3981,17 @@ function confirmAllUnclaimed() {
 
   function step(ts) {
     const presEl = document.getElementById("presentationMode");
-    const isVisible = presEl && !presEl.classList.contains("hidden");
+    const pwEl = document.getElementById("publicWinnersMode");
+    const presVisible = presEl && !presEl.classList.contains("hidden");
+    const pwVisible = pwEl && !pwEl.classList.contains("hidden");
+    const activeIds = [];
+    if (presVisible) activeIds.push("presGrandWinnersList", "presNormalWinnersList");
+    if (pwVisible) activeIds.push("pwWinnersList");
     const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0.016;
     lastTs = ts;
 
-    if (isVisible) {
-      ["presGrandWinnersList", "presNormalWinnersList"].forEach((id) => {
+    if (activeIds.length) {
+      activeIds.forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
         setupList(el);
@@ -4172,27 +4177,24 @@ function renderPublicWinnersBoard() {
     return;
   }
 
-  listEl.innerHTML = filtered.map((w, idx) => {
+  listEl.innerHTML = filtered.map((w) => {
     const sub = formatPersonSubtitle(w);
     const emp = w.employee_id ? `รหัส: ${w.employee_id}` : "";
     const details = [emp, sub].filter(Boolean).join(" • ");
     const grandTag = w.prize_type === "grand"
       ? ` <span class="pw-grand-tag">👑 รางวัลใหญ่</span>`
       : "";
-    const isNotRec = (w.claim_status || "pending") === "not_received";
-    const badgeHtml = isNotRec
-      ? `<span class="pw-status-chip pw-chip-warn">ยังไม่ได้มารับ</span>`
-      : `<span class="pw-status-chip pw-chip-wait">รอรับรางวัล</span>`;
+    const notRecTag = (w.claim_status || "pending") === "not_received"
+      ? ` <span class="pres-not-received-tag">ยังไม่ได้มารับ</span>`
+      : "";
     return `
-      <div class="pw-card">
-        <div class="pw-rank">#${idx + 1}</div>
-        <img class="pw-avatar" src="${escapeHtml(avatarUrl(w.photo_path))}" onerror="this.src='${DEFAULT_AVATAR}'" alt="" />
-        <div class="pw-info">
-          <div class="pw-name">${escapeHtml(w.full_name)}${grandTag}</div>
-          <div class="pw-prize">🎁 ${escapeHtml(w.prize_name)}</div>
-          ${details ? `<div class="pw-sub">${escapeHtml(details)}</div>` : ""}
+      <div class="pres-side-item">
+        <img src="${escapeHtml(avatarUrl(w.photo_path))}" onerror="this.src='${DEFAULT_AVATAR}'" alt="" />
+        <div style="min-width:0;flex:1;">
+          <div class="pres-side-name">${escapeHtml(w.full_name)}${grandTag}${notRecTag}</div>
+          <div class="pres-side-prize">🎁 ${escapeHtml(w.prize_name)}</div>
+          ${details ? `<div class="pres-side-sub">${escapeHtml(details)}</div>` : ""}
         </div>
-        <div class="pw-status-wrap">${badgeHtml}</div>
       </div>`;
   }).join("");
 }

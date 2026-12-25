@@ -3479,8 +3479,46 @@ body.theme-light-modern .pw-chip-wait {
 }
 
 .pw-grid-single {
-  grid-template-columns: 1fr;
-  width: min(980px, 100%);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  width: 100%;
+  margin: 0 auto;
+}
+.pw-projector-table {
+  width: max(230px, 21vw);
+  max-width: 100%;
+  height: 78vh;
+  max-height: 78vh;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.pw-projector-table .pres-side-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 215, 0, 0.5) transparent;
+}
+.pw-projector-table .pres-side-list::-webkit-scrollbar {
+  width: 6px;
+}
+.pw-projector-table .pres-side-list::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ffd700, #b45309);
+  border-radius: 999px;
+}
+@media (max-width: 1360px) {
+  .pw-projector-table {
+    width: 300px;
+  }
+}
+@media (max-width: 1099px) {
+  .pw-projector-table {
+    width: 100%;
+    max-width: 420px;
+    height: 74vh;
+    max-height: 74vh;
+  }
 }
 .pw-col-single {
   border-color: rgba(255, 215, 0, 0.45);
