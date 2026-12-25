@@ -3477,3 +3477,29 @@ body.theme-light-modern .pw-chip-wait {
     height: 52px;
   }
 }
+
+.pw-grid-single {
+  grid-template-columns: 1fr;
+  width: min(980px, 100%);
+}
+.pw-col-single {
+  border-color: rgba(255, 215, 0, 0.45);
+}
+.pw-grand-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(220, 38, 38, 0.22);
+  border: 1px solid rgba(255, 215, 0, 0.45);
+  color: #fde68a;
+  vertical-align: middle;
+}
+body.theme-light-modern .pw-grand-tag {
+  background: #fef3c7;
+  color: #b45309;
+  border-color: rgba(180, 83, 9, 0.35);
+}

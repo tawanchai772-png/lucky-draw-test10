@@ -4095,7 +4095,7 @@ function syncPublicWinnersHeader() {
   const evEl = document.getElementById("pwEventName");
   const orgEl = document.getElementById("pwOrgName");
   const logoEl = document.getElementById("pwLogo");
-  if (evEl) evEl.textContent = s.event_name ? `🏆 ${s.event_name} — ผู้ได้รับรางวัล (รอรับ)` : "🏆 ผู้ได้รับรางวัล (รอรับ)";
+  if (evEl) evEl.textContent = s.event_name ? `🏆 ${s.event_name} — ผู้ได้รับรางวัล (รับ)` : "🏆 ผู้ได้รับรางวัล (รับ)";
   if (orgEl) orgEl.textContent = s.org_name ? `${s.org_name} • ดูรายชื่อผู้โชคดีที่รอรับรางวัล (ดูได้อย่างเดียว)` : "แสดงรายชื่อผู้โชคดีที่ยังไม่ได้รับของรางวัล (ดูได้อย่างเดียว)";
   if (logoEl) {
     if (s.org_logo) {
@@ -4151,9 +4151,8 @@ function stopPublicWinnersLiveRefresh() {
 
 function renderPublicWinnersBoard() {
   const modeEl = document.getElementById("publicWinnersMode");
-  const grandEl = document.getElementById("pwGrandList");
-  const normalEl = document.getElementById("pwNormalList");
-  if (!modeEl || !grandEl || !normalEl) return;
+  const listEl = document.getElementById("pwWinnersList");
+  if (!modeEl || !listEl) return;
 
   const q = (document.getElementById("pwSearch")?.value || "").trim().toLowerCase();
   const activeAll = (appState.winners || []).filter((w) => w.status !== "absent" && (w.claim_status || "pending") !== "received");
@@ -4163,42 +4162,37 @@ function renderPublicWinnersBoard() {
     return hay.includes(q);
   });
 
-  const grands = filtered.filter((w) => w.prize_type === "grand");
-  const normals = filtered.filter((w) => w.prize_type !== "grand");
-
   const totEl = document.getElementById("pwTotalCount");
-  const gCnt = document.getElementById("pwGrandCount");
-  const nCnt = document.getElementById("pwNormalCount");
+  const sCnt = document.getElementById("pwSingleCount");
   if (totEl) totEl.textContent = String(activeAll.length);
-  if (gCnt) gCnt.textContent = String(grands.length);
-  if (nCnt) nCnt.textContent = String(normals.length);
+  if (sCnt) sCnt.textContent = String(filtered.length);
 
-  const renderCards = (list, emptyText) => {
-    if (!list.length) {
-      return `<div class="pw-empty">${escapeHtml(emptyText)}</div>`;
-    }
-    return list.map((w, idx) => {
-      const sub = formatPersonSubtitle(w);
-      const emp = w.employee_id ? `รหัส: ${w.employee_id}` : "";
-      const details = [emp, sub].filter(Boolean).join(" • ");
-      const isNotRec = (w.claim_status || "pending") === "not_received";
-      const badgeHtml = isNotRec
-        ? `<span class="pw-status-chip pw-chip-warn">ยังไม่ได้มารับ</span>`
-        : `<span class="pw-status-chip pw-chip-wait">รอรับรางวัล</span>`;
-      return `
+  if (!filtered.length) {
+    listEl.innerHTML = `<div class="pw-empty">${escapeHtml(q ? "ไม่พบรายชื่อผู้ได้รับรางวัลที่ตรงกับคำค้นหา" : "ยังไม่มีรายชื่อผู้โชคดี")}</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map((w, idx) => {
+    const sub = formatPersonSubtitle(w);
+    const emp = w.employee_id ? `รหัส: ${w.employee_id}` : "";
+    const details = [emp, sub].filter(Boolean).join(" • ");
+    const grandTag = w.prize_type === "grand"
+      ? ` <span class="pw-grand-tag">👑 รางวัลใหญ่</span>`
+      : "";
+    const isNotRec = (w.claim_status || "pending") === "not_received";
+    const badgeHtml = isNotRec
+      ? `<span class="pw-status-chip pw-chip-warn">ยังไม่ได้มารับ</span>`
+      : `<span class="pw-status-chip pw-chip-wait">รอรับรางวัล</span>`;
+    return `
       <div class="pw-card">
         <div class="pw-rank">#${idx + 1}</div>
         <img class="pw-avatar" src="${escapeHtml(avatarUrl(w.photo_path))}" onerror="this.src='${DEFAULT_AVATAR}'" alt="" />
         <div class="pw-info">
-          <div class="pw-name">${escapeHtml(w.full_name)}</div>
+          <div class="pw-name">${escapeHtml(w.full_name)}${grandTag}</div>
           <div class="pw-prize">🎁 ${escapeHtml(w.prize_name)}</div>
           ${details ? `<div class="pw-sub">${escapeHtml(details)}</div>` : ""}
         </div>
         <div class="pw-status-wrap">${badgeHtml}</div>
       </div>`;
-    }).join("");
-  };
-
-  grandEl.innerHTML = renderCards(grands, q ? "ไม่พบผู้โชคดีรางวัลใหญ่ที่ตรงกับคำค้นหา" : "ยังไม่มีผู้โชคดีรางวัลใหญ่รอรับ");
-  normalEl.innerHTML = renderCards(normals, q ? "ไม่พบผู้โชคดีรางวัลธรรมดาที่ตรงกับคำค้นหา" : "ยังไม่มีผู้โชคดีรางวัลธรรมดารอรับ");
+  }).join("");
 }

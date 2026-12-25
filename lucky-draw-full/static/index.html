@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261225b" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261225c" />
 </head>
 <body class="theme-christmas">
   <!-- ==================== WELCOME LANDING SCREEN ==================== -->
@@ -44,7 +44,7 @@
         <button type="button" class="welcome-unclaimed-entry welcome-public-winners-entry" onclick="openPublicWinnersMode()">
           <span class="welcome-unclaimed-icon">🏆</span>
           <span class="welcome-unclaimed-copy">
-            <strong>ผู้ได้รับรางวัล (รอรับ)</strong>
+            <strong>ผู้ได้รับรางวัล (รับ)</strong>
             <small>ดูรายชื่อผู้โชคดีที่รอรับของรางวัลแบบเรียลไทม์ (ดูได้อย่างเดียว ไม่ต้องล็อกอิน)</small>
           </span>
           <span class="welcome-unclaimed-count" id="welcomePublicWinnersCount">0 คนรอรับ</span>
@@ -92,7 +92,7 @@
       <div class="pw-brand">
         <img id="pwLogo" class="pres-logo hidden" src="" alt="Logo" />
         <div>
-          <div id="pwEventName" class="pres-event-name">ผู้ได้รับรางวัล (รอรับ)</div>
+          <div id="pwEventName" class="pres-event-name">ผู้ได้รับรางวัล (รับ)</div>
           <div id="pwOrgName" class="pres-org-name">แสดงรายชื่อผู้โชคดีที่ยังไม่ได้รับของรางวัล (ดูได้อย่างเดียว)</div>
         </div>
       </div>
@@ -109,21 +109,13 @@
       <div class="pw-mode-note">หน้านี้แสดงเฉพาะรายชื่อที่สุ่มได้และยังรอรับรางวัล (อัปเดตสดอัตโนมัติ)</div>
     </div>
 
-    <div class="pw-grid">
-      <section class="pw-col pw-col-grand">
+    <div class="pw-grid pw-grid-single">
+      <section class="pw-col pw-col-single">
         <div class="pw-col-head">
-          <span>👑 รางวัลใหญ่ (รอรับ)</span>
-          <span class="pw-col-count" id="pwGrandCount">0</span>
+          <span>ผู้ได้รับรางวัล (รับ)</span>
+          <span class="pw-col-count" id="pwSingleCount">0</span>
         </div>
-        <div id="pwGrandList" class="pw-list"></div>
-      </section>
-
-      <section class="pw-col pw-col-normal">
-        <div class="pw-col-head">
-          <span>🎁 รางวัลธรรมดา (รอรับ)</span>
-          <span class="pw-col-count" id="pwNormalCount">0</span>
-        </div>
-        <div id="pwNormalList" class="pw-list"></div>
+        <div id="pwWinnersList" class="pw-list"></div>
       </section>
     </div>
   </div>
@@ -1152,6 +1144,6 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-  <script src="/static/app.js?v=20261225b"></script>
+  <script src="/static/app.js?v=20261225c"></script>
 </body>
 </html>
