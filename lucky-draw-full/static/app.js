@@ -199,6 +199,60 @@ function canUseAdmin() {
 
 function updateAuthUI() {
   document.getElementById("btnLogout")?.classList.toggle("hidden", !(appState.auth.required && appState.auth.authenticated));
+  updateWelcomeLoginCard();
+  if (typeof renderWelcomeChecklist === "function") renderWelcomeChecklist();
+}
+
+function updateWelcomeLoginCard() {
+  const need = appState.auth.required && !appState.auth.authenticated;
+  const open = appState.auth.required && appState.auth.authenticated;
+  const none = !appState.auth.required;
+  document.getElementById("wlcNeedPassword")?.classList.toggle("hidden", !need);
+  document.getElementById("wlcOpen")?.classList.toggle("hidden", !open);
+  document.getElementById("wlcNoPassword")?.classList.toggle("hidden", !none);
+}
+
+// Pressing an admin-only button before logging in: the login card flashes red and a message appears
+let loginAlertTimer = null;
+function requireLoginFromWelcome() {
+  const card = document.querySelector(".welcome-login-card");
+  const inp = document.getElementById("welcomeLoginPassword");
+  if (card) {
+    card.classList.remove("wlc-alert");
+    void card.offsetWidth;          // restart the flash
+    card.classList.add("wlc-alert");
+    clearTimeout(loginAlertTimer);
+    loginAlertTimer = setTimeout(() => card.classList.remove("wlc-alert"), 2200);
+    card.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  }
+  if (inp && !document.getElementById("wlcNeedPassword")?.classList.contains("hidden")) inp.focus();
+  showToast("⚠️ กรุณาเข้าสู่ระบบก่อน", true);
+}
+
+async function submitLoginInline() {
+  const inp = document.getElementById("welcomeLoginPassword");
+  const err = document.getElementById("welcomeLoginError");
+  try {
+    const res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: inp.value }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "เข้าสู่ระบบไม่สำเร็จ");
+    appState.auth.authenticated = true;
+    inp.value = "";
+    err?.classList.add("hidden");
+    updateAuthUI();
+    showSaveFx("เข้าสู่ระบบผู้ดูแลแล้ว");
+    switchMode("admin");
+  } catch (e) {
+    if (err) {
+      err.textContent = e.message;
+      err.classList.remove("hidden");
+    }
+    inp?.select();
+  }
 }
 
 function openLoginModal() {
@@ -209,6 +263,8 @@ function openLoginModal() {
   openModal("loginModal");
   setTimeout(() => inp && inp.focus(), 50);
 }
+
+let pendingWelcomeAdminTab = null;
 
 async function submitLogin() {
   const inp = document.getElementById("loginPassword");
@@ -224,9 +280,15 @@ async function submitLogin() {
     appState.auth.authenticated = true;
     updateAuthUI();
     closeModal("loginModal");
+    showSaveFx("เข้าสู่ระบบผู้ดูแลแล้ว");
     await Promise.all([loadParticipants(), loadGsSyncStatus()]).catch(() => {});
     updateWelcomeSummary();
     switchMode("admin");
+    if (pendingWelcomeAdminTab) {
+      const nextTab = pendingWelcomeAdminTab;
+      pendingWelcomeAdminTab = null;
+      switchTab(nextTab);
+    }
   } catch (e) {
     if (err) {
       err.textContent = e.message;
@@ -244,7 +306,7 @@ async function logoutAdmin() {
   updateAuthUI();
   clearView();
   switchMode("welcome");
-  showToast("ออกจากระบบผู้ดูแลแล้ว");
+  showSaveFx("ออกจากระบบผู้ดูแลแล้ว");
 }
 
 /* -------------------- REMEMBER CURRENT SCREEN (refresh keeps the same page) -------------------- */
@@ -274,6 +336,10 @@ async function restoreView() {
   if (v.mode === "admin") {
     switchMode("admin");
     if (v.tab) switchTab(v.tab);
+    return;
+  }
+  if (v.mode === "public-winners") {
+    switchMode("public-winners", { restore: true });
     return;
   }
   if (v.mode === "presentation") {
@@ -407,6 +473,7 @@ async function initApp() {
     await initRemoteMode();
     return;
   }
+  const isPublicWinners = urlParams.get("mode") === "winners" || window.location.pathname === "/winners";
   try {
     await loadAuthStatus();
     const loaders = [loadSettings(), loadPrizes(), loadWinners()];
@@ -415,7 +482,11 @@ async function initApp() {
     setSaveStatus("saved", "บันทึกอัตโนมัติพร้อมใช้งาน ✓");
     updateWelcomeSummary();
     try {
-      await restoreView();
+      if (isPublicWinners) {
+        switchMode("public-winners");
+      } else {
+        await restoreView();
+      }
     } catch (restoreErr) {
       // Only when something really breaks do we fall back to the first page
       clearView();
@@ -432,8 +503,22 @@ function enterSystemFromWelcome(targetMode) {
   switchMode(targetMode || "admin");
 }
 
+// Open the standalone reward-tracking page from the public landing screen.
+// Keep the existing admin password protection; return to this page after login.
+function openUnclaimedFromWelcome() {
+  pendingWelcomeAdminTab = "unclaimed";
+  if (!canUseAdmin()) {
+    requireLoginFromWelcome();
+    return;
+  }
+  pendingWelcomeAdminTab = null;
+  switchMode("admin");
+  switchTab("unclaimed");
+}
+
 function updateWelcomeSummary() {
   const s = appState.settings || {};
+  if (typeof renderWelcomeChecklist === "function") renderWelcomeChecklist();
   const evEl = document.getElementById("welcomeEventName");
   const orgEl = document.getElementById("welcomeOrgName");
   const logoEl = document.getElementById("welcomeLogo");
@@ -453,28 +538,51 @@ function updateWelcomeSummary() {
   if (pEl) pEl.textContent = String((appState.participants || []).length);
   if (prEl) prEl.textContent = String((appState.prizes || []).length);
   if (wEl) wEl.textContent = String((appState.winners || []).filter((w) => (w.status || "won") === "won").length);
+  const pendingCnt = (appState.winners || []).filter((w) => w.status !== "absent" && (w.claim_status || "pending") !== "received").length;
+  const unclaimedEl = document.getElementById("welcomeUnclaimedCount");
+  if (unclaimedEl) unclaimedEl.textContent = `${pendingCnt} คนรอรับ`;
+  const pubWinEl = document.getElementById("welcomePublicWinnersCount");
+  if (pubWinEl) pubWinEl.textContent = `${pendingCnt} คนรอรับ`;
 }
 
 function switchMode(mode, opts = {}) {
   if (mode === "admin" && !canUseAdmin()) {
-    openLoginModal();
+    requireLoginFromWelcome();
     return;
   }
   if (!opts.restore) saveView({ mode, prizeId: null });
   const welcome = document.getElementById("welcomeMode");
   const admin = document.getElementById("adminMode");
   const pres = document.getElementById("presentationMode");
+  const pubWin = document.getElementById("publicWinnersMode");
   if (mode === "welcome") {
+    stopUnclaimedLiveRefresh();
+    stopPublicWinnersLiveRefresh();
     admin?.classList.add("hidden");
     pres?.classList.add("hidden");
+    pubWin?.classList.add("hidden");
     welcome?.classList.remove("hidden");
     presSparkleRunning = false;
     stopDrawTimers();
     stopRemoteSubscription();
     updateWelcomeSummary();
-  } else if (mode === "presentation") {
+  } else if (mode === "public-winners") {
+    stopUnclaimedLiveRefresh();
     welcome?.classList.add("hidden");
     admin?.classList.add("hidden");
+    pres?.classList.add("hidden");
+    pubWin?.classList.remove("hidden");
+    presSparkleRunning = false;
+    stopDrawTimers();
+    stopRemoteSubscription();
+    syncPublicWinnersHeader();
+    refreshPublicWinners(false);
+    startPublicWinnersLiveRefresh();
+  } else if (mode === "presentation") {
+    stopPublicWinnersLiveRefresh();
+    welcome?.classList.add("hidden");
+    admin?.classList.add("hidden");
+    pubWin?.classList.add("hidden");
     pres?.classList.remove("hidden");
     renderPresentationPrizes();
     if (opts.restore) {
@@ -486,8 +594,10 @@ function switchMode(mode, opts = {}) {
     startPresSparkles();
     startRemoteSubscription(handlePresentationRemoteSnapshot);
   } else {
+    stopPublicWinnersLiveRefresh();
     welcome?.classList.add("hidden");
     pres?.classList.add("hidden");
+    pubWin?.classList.add("hidden");
     admin?.classList.remove("hidden");
     presSparkleRunning = false;
     stopDrawTimers();
@@ -497,8 +607,28 @@ function switchMode(mode, opts = {}) {
   }
 }
 
+let unclaimedLiveTimer = null;
+function startUnclaimedLiveRefresh() {
+  if (unclaimedLiveTimer) clearInterval(unclaimedLiveTimer);
+  unclaimedLiveTimer = setInterval(async () => {
+    if (!document.getElementById("tab-unclaimed")?.classList.contains("hidden") && canUseAdmin()) {
+      try { await loadWinners(); } catch (_) {}
+    }
+  }, 2500);
+}
+function stopUnclaimedLiveRefresh() {
+  if (unclaimedLiveTimer) clearInterval(unclaimedLiveTimer);
+  unclaimedLiveTimer = null;
+}
+
 function switchTab(tabName) {
   saveView({ tab: tabName });
+  if (tabName === "unclaimed") {
+    openUnclaimedPage();
+    startUnclaimedLiveRefresh();
+  } else {
+    stopUnclaimedLiveRefresh();
+  }
   if (tabName === "settings") loadRemotePin();
   if (tabName === "history") loadWinners().catch(() => {});
   if (tabName === "prizes") loadPrizes().catch(() => {});
@@ -543,6 +673,10 @@ document.addEventListener("click", (e) => {
   if (t && t.classList && t.classList.contains("modal-backdrop") && !t.hasAttribute("data-static")) {
     t.classList.add("hidden");
   }
+});
+
+document.addEventListener("fullscreenchange", () => {
+  document.body.classList.toggle("pres-fs", !!document.fullscreenElement);
 });
 
 function toggleFullscreen() {
@@ -605,6 +739,10 @@ function applySettingsToUI() {
   document.getElementById("setOrgName").value = s.org_name || "";
   document.getElementById("setThemeColor").value = s.theme_color || "gold-black";
   document.getElementById("setAnimSpeed").value = s.animation_speed || "normal";
+  const autoBk = document.getElementById("setAutoBackup");
+  if (autoBk) autoBk.checked = !!s.auto_backup;
+  const histAuto = document.getElementById("histAutoBackup");
+  if (histAuto) histAuto.checked = !!s.auto_backup;
   const spinSel = document.getElementById("setSpinSeconds");
   if (spinSel) spinSel.value = String(s.spin_seconds || 5);
   const drawSpin = document.getElementById("drawSpinSelect");
@@ -633,6 +771,7 @@ async function saveSettings() {
     theme_color: document.getElementById("setThemeColor").value,
     animation_speed: document.getElementById("setAnimSpeed").value,
     spin_seconds: Number(document.getElementById("setSpinSeconds")?.value) || 5,
+    auto_backup: !!document.getElementById("setAutoBackup")?.checked,
     org_logo: document.getElementById("setOrgLogo").value.trim(),
     bg_image: document.getElementById("setBgImage").value.trim(),
     page_title: document.getElementById("setPageTitle").value.trim(),
@@ -1034,6 +1173,8 @@ async function commitImport() {
 async function loadPrizes() {
   const data = await apiFetch("/api/prizes");
   appState.prizes = data.prizes;
+  // only prizes with an ANNOUNCED round are revealed (the spinning round does not count)
+  (data.prizes || []).forEach((p) => { if ((p.revealed_count || 0) > 0) revealedPrizeIds.add(p.id); });
   document.getElementById("tabPrizeCount").textContent = data.prizes.length;
   renderAdminPrizes();
   if (!document.getElementById("presentationMode").classList.contains("hidden")) {
@@ -1136,12 +1277,27 @@ function recalcPrizeQuantity() {
   }
 }
 
+// prizes whose name is hidden stay hidden until a round of that prize is announced
+const revealedPrizeIds = new Set();
+function isPrizeNameHidden(pr) {
+  return !!(pr && pr.hide_name && !revealedPrizeIds.has(pr.id));
+}
+function displayPrizeName(pr) {
+  if (!pr) return "";
+  return isPrizeNameHidden(pr) ? "🎭 รางวัลลับ" : (pr.name || "");
+}
+
 function openPrizeModal(id = null) {
   document.getElementById("editPrizeId").value = id || "";
   const ordEl = document.getElementById("prOrder");
   if (ordEl) {
     const cur = id ? appState.prizes.find((x) => x.id === id) : null;
     ordEl.value = cur && cur.sort_order ? String(cur.sort_order) : "";
+  }
+  const hideEl = document.getElementById("prHideName");
+  if (hideEl) {
+    const cur2 = id ? appState.prizes.find((x) => x.id === id) : null;
+    hideEl.checked = !!(cur2 && cur2.hide_name);
   }
   const adjGroup = document.getElementById("prQtyAdjustGroup");
   const addedGroup = document.getElementById("prAddedQtyGroup");
@@ -1195,6 +1351,7 @@ async function savePrize() {
     name: document.getElementById("prName").value.trim(),
     prize_type: "normal",
     sort_order: document.getElementById("prOrder")?.value.trim() || "",
+    hide_name: !!document.getElementById("prHideName")?.checked,
     quantity: Number(document.getElementById("prQuantity").value) || 1,
     image_path: document.getElementById("prImagePath").value.trim(),
   };
@@ -1244,8 +1401,8 @@ function renderPresentationPrizes() {
       const isGrand = pr.prize_type === "grand";
       return `
       <div class="prize-card ${isGrand ? "grand" : ""}">
-        <h3 class="prize-card-name">${escapeHtml(pr.name)}</h3>
-        <img class="prize-img" src="${escapeHtml(pr.image_path || DEFAULT_PRIZE_IMG)}" onerror="this.src=\x27${DEFAULT_PRIZE_IMG}\x27" alt="${escapeHtml(pr.name)}" />
+        <h3 class="prize-card-name">${escapeHtml(displayPrizeName(pr))}</h3>
+        <img class="prize-img" src="${escapeHtml(isPrizeNameHidden(pr) ? DEFAULT_PRIZE_IMG : (pr.image_path || DEFAULT_PRIZE_IMG))}" onerror="this.src=\x27${DEFAULT_PRIZE_IMG}\x27" alt="${escapeHtml(displayPrizeName(pr))}" />
         <p class="prize-card-eligible">ผู้มีสิทธิ์: ${pr.eligible_count} คน</p>
         <div class="prize-card-left">
           <span class="badge badge-green">เหลือ ${pr.remaining_count} / ${pr.quantity}</span>
@@ -1276,9 +1433,9 @@ async function selectPrizeForDraw(prizeId, skipRemoteSync = false) {
     document.getElementById("presDrawView").classList.remove("hidden");
 
     const isGrand = data.prize.prize_type === "grand";
-    document.getElementById("drawPrizeBanner").textContent = `${isGrand ? "👑 GRAND PRIZE: " : "🎁 "}${data.prize.name} (เหลือ ${data.prize.remaining_count} รางวัล)`;
+    document.getElementById("drawPrizeBanner").textContent = `${isGrand ? "👑 GRAND PRIZE: " : "🎁 "}${displayPrizeName(data.prize)} (เหลือ ${data.prize.remaining_count} รางวัล)`;
     document.getElementById("drawPhaseLabel").textContent = `ผู้มีสิทธิ์ลุ้นรางวัลนี้ทั้งหมด ${data.eligible_count} คน — กด START เพื่อเริ่มสุ่ม`;
-    document.getElementById("drawAvatar").src = (data.prize && data.prize.image_path) ? data.prize.image_path : DEFAULT_PRIZE_IMG;
+    document.getElementById("drawAvatar").src = (data.prize && data.prize.image_path && !isPrizeNameHidden(data.prize)) ? data.prize.image_path : DEFAULT_PRIZE_IMG;
     document.getElementById("drawMetaChips").innerHTML = "";
     document.getElementById("btnStartDraw").classList.remove("hidden"); document.getElementById("btnStartFromScreen").classList.remove("hidden");
     const noQuota = data.prize.remaining_count <= 0;
@@ -1760,6 +1917,15 @@ async function loadWinners() {
   if (countEl) countEl.textContent = String(typeof data?.total === "number" ? data.total : list.length);
   renderWinnersTable();
   renderPresentationWinners();
+  renderUnclaimedTable();
+  const unclaimedCount = document.getElementById("tabUnclaimedCount");
+  const openCount = list.filter((w) => w.status !== "absent" && (w.claim_status || "pending") !== "received").length;
+  if (unclaimedCount) unclaimedCount.textContent = String(openCount);
+  const pubWinBadge = document.getElementById("welcomePublicWinnersCount");
+  if (pubWinBadge) pubWinBadge.textContent = `${openCount} คนรอรับ`;
+  renderPublicWinnersBoard();
+  const welcomeCount = document.getElementById("welcomeUnclaimedCount");
+  if (welcomeCount) welcomeCount.textContent = `${openCount} คนรอรับ`;
 }
 
 function getFilteredHistoryWinners() {
@@ -1962,10 +2128,38 @@ async function deleteWinnerRecord(winnerId) {
 }
 
 function openClearHistoryModal() {
+  const inp = document.getElementById("clearConfirmText");
+  if (inp) inp.value = "";
+  checkClearConfirmText();
   openModal("clearHistoryModal");
 }
 
+// two steps: the words must be typed exactly before the delete button is enabled
+function checkClearConfirmText() {
+  const ok = (document.getElementById("clearConfirmText")?.value || "").trim() === "ลบทั้งหมด";
+  const btn = document.getElementById("btnConfirmClearHistory");
+  if (btn) btn.disabled = !ok;
+}
+
+// the switch in the history bar and the setting share one value
+async function setAutoBackupQuick(checked) {
+  appState.settings = { ...(appState.settings || {}), auto_backup: checked };
+  const same = document.getElementById("setAutoBackup");
+  if (same) same.checked = checked;
+  try {
+    await apiFetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ auto_backup: checked }),
+    });
+    showToast(checked ? "💾 เปิดการสำรองอัตโนมัติทุกรอบแล้ว" : "ปิดการสำรองอัตโนมัติแล้ว");
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
 async function confirmClearHistory() {
+  if ((document.getElementById("clearConfirmText")?.value || "").trim() !== "ลบทั้งหมด") return;
   const scope = document.getElementById("clearScopeSelect").value;
   try {
     const res = await apiFetch("/api/history/clear", {
@@ -1982,8 +2176,134 @@ async function confirmClearHistory() {
 }
 
 /* -------------------- BACKUP & RESTORE -------------------- */
+async function undoLastRound() {
+  if (!confirm("ยกเลิกรอบล่าสุดทั้งหมด? ผู้โชคดีรอบนั้นจะถูกลบออกจากประวัติ และโควตาจะคืนกลับ")) return;
+  try {
+    const res = await apiFetch("/api/winners/undo-last", { method: "POST" });
+    showToast(`ยกเลิกรอบล่าสุดแล้ว (${res.removed} รายการ)`);
+    await Promise.allSettled([loadWinners(), loadPrizes()]);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+function openReceipts() {
+  window.open("/api/receipts", "_blank");
+}
+
+// after a round is announced, save a backup file by itself (when the setting is on)
+async function autoBackupAfterRound() {
+  if (!appState.settings || !appState.settings.auto_backup) return;
+  try {
+    const res = await fetch("/api/backup/export");
+    if (!res.ok) throw new Error("สำรองอัตโนมัติไม่สำเร็จ");
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `lucky-draw-backup-${Date.now()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    const stamp = new Date().toLocaleString("th-TH");
+    apiFetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ last_backup_at: stamp }) })
+      .then(() => { appState.settings = { ...(appState.settings || {}), last_backup_at: stamp }; })
+      .catch(() => {});
+    showToast("💾 สำรองข้อมูลอัตโนมัติแล้ว");
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
 function downloadBackup() {
   window.location.href = "/api/backup/export";
+  // remember the moment of the backup so the reminder on the welcome page stays accurate
+  const stamp = new Date().toLocaleString("th-TH");
+  apiFetch("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ last_backup_at: stamp }),
+  }).then(() => { appState.settings = { ...(appState.settings || {}), last_backup_at: stamp }; renderWelcomeChecklist(); })
+    .catch(() => {});
+}
+
+const AUDIT_LABELS = [
+  [/^POST \/api\/auth\/login$/, "เข้าสู่ระบบผู้ดูแล"],
+  [/^POST \/api\/auth\/logout$/, "ออกจากระบบผู้ดูแล"],
+  [/\/api\/participants\/deduplicate/, "ลบรายชื่อซ้ำ"],
+  [/\/api\/participants\/clear|\/api\/clear/, "ล้างข้อมูล"],
+  [/\/api\/participants\/\d+$/, "แก้ไข/ลบผู้เข้าร่วม"],
+  [/\/api\/participants/, "เพิ่ม/นำเข้าผู้เข้าร่วม"],
+  [/\/api\/prizes\/\d+$/, "แก้ไข/ลบรางวัล"],
+  [/\/api\/prizes/, "เพิ่มรางวัล"],
+  [/\/api\/winners\/\d+\/claim/, "บันทึกการรับของรางวัล"],
+  [/\/api\/winners\/\d+$/, "ลบประวัติผู้ได้รับรางวัล"],
+  [/\/api\/remote\/start/, "เริ่มสุ่มรางวัล"],
+  [/\/api\/remote\/cancel/, "หยุดสุ่ม (ยกเลิกรอบ)"],
+  [/\/api\/remote\/close-winner/, "ปิดหน้าประกาศผล"],
+  [/\/api\/remote\/select-prize/, "เลือกรางวัลสำหรับการสุ่ม"],
+  [/\/api\/remote-pin/, "ตั้งรหัส PIN รีโมท"],
+  [/\/api\/settings/, "บันทึกการตั้งค่า"],
+  [/\/api\/backup\/restore/, "กู้คืนข้อมูลจากไฟล์สำรอง"],
+  [/\/api\/backup/, "สำรองข้อมูล"],
+  [/\/api\/upload/, "อัปโหลดไฟล์"],
+  [/\/api\/import/, "นำเข้าข้อมูล"],
+  [/\/api\/photos\/repair/, "โหลดรูปใหม่"],
+];
+function auditLabel(method, path) {
+  const key = `${method} ${path}`;
+  for (const [re, label] of AUDIT_LABELS) {
+    if (re.test(key)) return label;
+  }
+  return path;
+}
+
+async function loadAuditLog() {
+  const box = document.getElementById("auditLogBox");
+  if (!box) return;
+  box.innerHTML = "<div class='audit-empty'>กำลังโหลด...</div>";
+  try {
+    const data = await apiFetch("/api/audit");
+    const items = data.items || [];
+    if (!items.length) {
+      box.innerHTML = "<div class='audit-empty'>ยังไม่มีประวัติการทำงาน</div>";
+      return;
+    }
+    box.innerHTML = `<table class="audit-table"><thead><tr><th>เวลา</th><th>การกระทำ</th><th>IP</th></tr></thead><tbody>` +
+      items.map((it) => `<tr><td>${escapeHtml(it.at)}</td><td>${escapeHtml(auditLabel(it.method, it.path))}</td><td>${escapeHtml(it.ip || "-")}</td></tr>`).join("") +
+      `</tbody></table>`;
+  } catch (err) {
+    box.innerHTML = `<div class='audit-empty'>${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function renderWelcomeChecklist() {
+  const box = document.getElementById("wlcChecklist");
+  const backup = document.getElementById("wlcBackup");
+  if (!box) return;
+  const s = appState.settings || {};
+  let pinSet = false;
+  try {
+    pinSet = !!(await fetch("/api/remote-auth/status").then((r) => r.json())).required;
+  } catch (_) {}
+  const people = Number(document.getElementById("welcomeStatPart")?.textContent || 0);
+  const prizes = Number(document.getElementById("welcomeStatPrize")?.textContent || 0);
+  const items = [
+    { ok: people > 0, text: people > 0 ? `นำเข้ารายชื่อแล้ว (${people} คน)` : "ยังไม่ได้นำเข้ารายชื่อ" },
+    { ok: prizes > 0, text: prizes > 0 ? `ตั้งรางวัลแล้ว (${prizes} รายการ)` : "ยังไม่ได้ตั้งรางวัล" },
+    { ok: pinSet, text: pinSet ? "ตั้งรหัส PIN รีโมทแล้ว" : "ยังไม่ได้ตั้งรหัส PIN รีโมท" },
+    { ok: !!(s.org_logo || (s.org_name && s.org_name !== "องค์กรของคุณ (Your Organization)")), text: "ใส่ชื่อองค์กรหรือโลโก้แล้ว" },
+  ];
+  box.innerHTML = `<div class="wlc-check-title">เช็กลิสต์ก่อนเริ่มงาน</div>` + items.map((it) =>
+    `<div class="wlc-check ${it.ok ? "ok" : "todo"}"><span class="wlc-check-mark">${it.ok ? "✓" : "○"}</span>${escapeHtml(it.text)}</div>`
+  ).join("");
+  if (backup) {
+    const last = s.last_backup_at;
+    backup.className = "wlc-backup " + (last ? "ok" : "warn");
+    backup.innerHTML = last
+      ? `💾 สำรองข้อมูลล่าสุดเมื่อ ${escapeHtml(last)}`
+      : `⚠️ ยังไม่เคยสำรองข้อมูล — ข้อมูลอาจหายเมื่อระบบ deploy ใหม่ กรุณากด "💾 สำรอง" ในแถบบน`;
+  }
 }
 
 async function restoreBackup(event) {
@@ -2548,7 +2868,7 @@ function handlePresentationRemoteSnapshot(snap) {
       }
       updateDrawBatchHint();
       const isGrand = snap.prize.prize_type === "grand";
-      document.getElementById("drawPrizeBanner").textContent = `${isGrand ? "👑 GRAND PRIZE: " : "🎁 "}${snap.prize.name} (เหลือ ${snap.prize.remaining_count} รางวัล)`;
+      document.getElementById("drawPrizeBanner").textContent = `${isGrand ? "👑 GRAND PRIZE: " : "🎁 "}${displayPrizeName(snap.prize)} (เหลือ ${snap.prize.remaining_count} รางวัล)`;
       const noQuota = snap.prize.remaining_count <= 0;
       applyDrawRemoteReadyUI(noQuota, snap.prize.eligible_count);
       const warnEl = document.getElementById("drawNoQuotaWarning");
@@ -2651,6 +2971,31 @@ function shuffleInPlace(arr) {
 
 // One wheel = its own random loop of names (different order and subset per wheel),
 // with the real winner placed once inside the loop. Names never repeat inside a loop.
+const spinPlaceholder = (name = "กำลังสุ่ม...") => ({ id: null, full_name: name, photo_path: "", position: "", department: "" });
+
+// The result is only released by the server after the spin time; retry until it is ready.
+async function revealSpinWinners(stillActive) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 40; i++) {
+    if (!stillActive()) return null;
+    let res, data = {};
+    try {
+      res = await fetch("/api/remote/reveal", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      data = await res.json().catch(() => ({}));
+    } catch (_) {
+      await wait(400);
+      continue;
+    }
+    if (res.ok) return Array.isArray(data.winners) ? data.winners : null;
+    if (res.status === 425) {
+      await wait(Math.ceil((data.wait_seconds || 0.3) * 1000) + 80);
+      continue;
+    }
+    return null;
+  }
+  return null;
+}
+
 function buildWheelLoop(winner, chunk, imgSize) {
   const names = shuffleInPlace(chunk.slice()).slice(0, WHEEL_MAX_NAMES - 1);
   const winIndex = Math.floor(Math.random() * (names.length + 1));
@@ -2660,7 +3005,7 @@ function buildWheelLoop(winner, chunk, imgSize) {
   for (let c = 0; c < 3; c++) {
     for (let j = 0; j < period; j++) rows += buildWheelRow(names[j], imgSize);
   }
-  return { html: rows, period, winIndex };
+  return { html: rows, period, winIndex, names, imgSize };
 }
 
 // Fit the wheels into the space left on screen, so the stop button and the buttons below never fall off the page
@@ -2681,6 +3026,7 @@ function buildDrawWheels(winners, decoys) {
   box.style.setProperty("--cols", cols);
   box.style.setProperty("--wheel-w", winW + "px");
   const pool = shuffleInPlace(buildDecoyPool(winners, decoys));
+  window._wheelLoops = [];
   // Give each wheel its own slice of people so no one is shown on two wheels at the same moment.
   // Only when there are too few people for that do the wheels share the pool.
   const perWheel = Math.floor(pool.length / shown);
@@ -2689,6 +3035,7 @@ function buildDrawWheels(winners, decoys) {
   for (let i = 0; i < shown; i++) {
     const chunk = disjoint ? pool.slice(i * perWheel, (i + 1) * perWheel) : pool;
     const built = buildWheelLoop(winners[i], chunk, imgSize);
+    window._wheelLoops.push(built);
     html += `<div class="wheel" data-i="${i}" data-period="${built.period}" data-win="${built.winIndex}">
       <div class="wheel-window">
         <div class="wheel-strip">${built.html}</div>
@@ -2721,9 +3068,34 @@ function hideDrawWheels() {
   appState.drawRaf = null;
 }
 
+function applyRevealedWinners(ws, runs) {
+  const loops = window._wheelLoops || [];
+  runs.forEach((r, i) => {
+    const w = ws[i];
+    if (!w) return;
+    r.winner = w;
+    const loop = loops[i];
+    if (!loop) return;
+    loop.names[loop.winIndex] = w;
+    let rows = "";
+    for (let c = 0; c < 3; c++) {
+      for (let j = 0; j < loop.period; j++) rows += buildWheelRow(loop.names[j], loop.imgSize);
+    }
+    r.strip.innerHTML = rows;   // same length and position: only the landing row changes
+  });
+}
+
 function runSyncedPresentationSpin(snap) {
-  const winners = Array.isArray(snap.winners) ? snap.winners : [];
-  if (!winners.length) return;
+  // While the wheel spins the server hides the names: build placeholders, reveal the real ones later
+  const resultHidden = !(Array.isArray(snap.winners) && snap.winners.length);
+  const count = resultHidden ? Number(snap.winner_count) || 0 : snap.winners.length;
+  if (!count) return;
+  const winners = resultHidden
+    ? Array.from({ length: count }, () => spinPlaceholder())
+    : snap.winners;
+  let finalWinners = winners;
+  let revealStarted = false;
+  let revealOk = !resultHidden;
   const decoys = Array.isArray(snap.spin_candidates) ? snap.spin_candidates : [];
 
   // preload photos so the wheels never flash empty while spinning
@@ -2747,7 +3119,7 @@ function runSyncedPresentationSpin(snap) {
   }
   if (snap.prize) {
     const isGrand = snap.prize.prize_type === "grand";
-    document.getElementById("drawPrizeBanner").textContent = `${isGrand ? "👑 GRAND PRIZE: " : "🎁 "}${snap.prize.name} (เหลือ ${snap.prize.remaining_count} รางวัล)`;
+    document.getElementById("drawPrizeBanner").textContent = `${isGrand ? "👑 GRAND PRIZE: " : "🎁 "}${displayPrizeName(snap.prize)} (เหลือ ${snap.prize.remaining_count} รางวัล)`;
   }
 
   stopDrawTimers();
@@ -2796,10 +3168,12 @@ function runSyncedPresentationSpin(snap) {
   const finish = async () => {
     appState.isDrawing = false;
     document.getElementById("btnStopAndPick")?.classList.add("hidden");
-    document.getElementById("drawPhaseLabel").textContent = `🎯 ผู้โชคดี ${winners.length} คน — กำลังประกาศผล!`;
+    document.getElementById("drawPhaseLabel").textContent = `🎯 ผู้โชคดี ${finalWinners.length} คน — กำลังประกาศผล!`;
     await new Promise((r) => setTimeout(r, 1100));
     syncRemoteCloseWinner("announced");
-    showWinnerAnnouncement(winners, snap.prize_status || { remaining_count: snap.prize ? snap.prize.remaining_count : 0 });
+    if (snap.prize) revealedPrizeIds.add(snap.prize.id);
+    autoBackupAfterRound();
+    showWinnerAnnouncement(finalWinners, snap.prize_status || { remaining_count: snap.prize ? snap.prize.remaining_count : 0 });
     hideDrawWheels();
     await Promise.allSettled([loadPrizes(), loadWinners()]);
   };
@@ -2807,11 +3181,24 @@ function runSyncedPresentationSpin(snap) {
   const frame = (now) => {
     if (!appState.isDrawing) return; // stopped by the stop button or a refresh
     try {
+      // fetch the real result shortly before the first wheel starts to slow down
+      if (!revealStarted && now >= t0 + spinFastMs() - 300) {
+        revealStarted = true;
+        revealSpinWinners(() => appState.isDrawing).then((ws) => {
+          if (ws && ws.length) {
+            finalWinners = ws;
+            applyRevealedWinners(ws, runs);
+            revealOk = true;
+          } else {
+            showToast("เปิดผลไม่สำเร็จ กรุณากดหยุดแล้วสุ่มใหม่", true);
+          }
+        });
+      }
       let allDone = true;
       for (const r of runs) {
         if (r.done) continue;
         allDone = false;
-        if (!r.decel && now >= r.decelAt) {
+        if (!r.decel && now >= r.decelAt && revealOk) {
           const pd = fastPos(r, r.decelAt);
           let dist = mod(r.target - mod(pd, r.period), r.period);
           if (r.period > 3 && dist < 3) dist += r.period;   // always a visible slow-down
@@ -2954,7 +3341,7 @@ function handleMobileRemoteSnapshot(snap) {
 
   const pr = snap.prize;
   const isGrand = pr.prize_type === "grand";
-  document.getElementById("remotePrizePill").textContent = `${isGrand ? "👑 GRAND PRIZE: " : "🎁 "}${pr.name}`;
+  document.getElementById("remotePrizePill").textContent = `${isGrand ? "👑 GRAND PRIZE: " : "🎁 "}${displayPrizeName(pr)}`;
   document.getElementById("remotePrizeQuota").textContent = `คงเหลือ ${pr.remaining_count} / ${pr.quantity} รางวัล • ผู้มีสิทธิ์ ${pr.eligible_count} คน`;
 
   const cntInp = document.getElementById("remoteDrawCount");
@@ -3031,14 +3418,17 @@ function runSyncedMobileSpin(snap) {
   ["remoteSpinAvatar", "remoteSpinName", "remoteSpinRole"].forEach((id) => document.getElementById(id)?.classList.add("hidden"));
   const pr = snap.prize || {};
   const isGrand = pr.prize_type === "grand";
-  document.getElementById("remoteSpinPrize").textContent = `${isGrand ? "👑 " : "🎁 "}${pr.name || "กำลังสุ่มรางวัล"}`;
+  document.getElementById("remoteSpinPrize").textContent = `${isGrand ? "👑 " : "🎁 "}${isPrizeNameHidden(pr) ? "🎭 รางวัลลับ" : (pr.name || "กำลังสุ่มรางวัล")}`;
   document.getElementById("remoteSpinPhase").textContent = "✨ กำลังหมุนสุ่มพร้อมหน้าจอหลัก...";
 
-  const winners = Array.isArray(snap.winners) ? snap.winners : [];
-  if (!winners.length) {
+  // the phone shows no names while spinning, so it only needs the result at the end
+  const realWinners = Array.isArray(snap.winners) ? snap.winners : [];
+  const winnerCount = realWinners.length || Number(snap.winner_count) || 0;
+  if (!winnerCount) {
     remoteSync.remoteSpinActive = false;
     return;
   }
+  const winners = realWinners.length ? realWinners : [spinPlaceholder()];
   const candidates = Array.isArray(snap.spin_candidates) && snap.spin_candidates.length ? snap.spin_candidates : [...winners];
 
   const warmUp = [340, 280, 220, 180];
@@ -3060,10 +3450,11 @@ function runSyncedMobileSpin(snap) {
     if (step < delays.length) {
       remoteSync.remoteSpinTimer = setTimeout(runStep, delay);
     } else {
-      document.getElementById("remoteSpinPhase").textContent = `🎯 หยุดที่: ${winners[0].full_name}!`;
-      remoteSync.remoteSpinTimer = setTimeout(() => {
+      document.getElementById("remoteSpinPhase").textContent = "🎯 กำลังเปิดผล...";
+      remoteSync.remoteSpinTimer = setTimeout(async () => {
+        const ws = await revealSpinWinners(() => remoteSync.remoteSpinActive);
         remoteSync.remoteSpinActive = false;
-        renderMobileWinners(snap);
+        if (ws && ws.length) renderMobileWinners({ ...snap, winners: ws, status: "announced" });
       }, 1100);
     }
   };
@@ -3078,7 +3469,8 @@ function renderMobileWinners(snap) {
 
   const winners = snap.winners || [];
   const pr = snap.prize || {};
-  document.getElementById("remoteWinnerPrize").textContent = `${pr.prize_type === "grand" ? "👑 " : "🎁 "}${pr.name || ""} (${winners.length} รางวัล)`;
+  if (snap.prize) revealedPrizeIds.add(snap.prize.id);   // announced: the name may show now
+document.getElementById("remoteWinnerPrize").textContent = `${pr.prize_type === "grand" ? "👑 " : "🎁 "}${pr.name || ""} (${winners.length} รางวัล)`;
   const hintEl = document.getElementById("remoteWinnerHint");
   if (hintEl) hintEl.classList.toggle("hidden", winners.length <= 1);
 
@@ -3324,10 +3716,10 @@ async function scanQrFrameLoop() {
   qrScannerState.rafId = requestAnimationFrame(scanQrFrameLoop);
 }
 
-/* -------------------- UNCLAIMED WINNERS MODAL (PRESENTATION NAVBAR) -------------------- */
+/* -------------------- UNCLAIMED WINNERS PAGE -------------------- */
 let unclaimedFilterMode = "all";
 
-async function openUnclaimedModal() {
+async function openUnclaimedPage() {
   const searchInp = document.getElementById("unclaimedSearch");
   if (searchInp) searchInp.value = "";
   unclaimedFilterMode = "all";
@@ -3336,7 +3728,6 @@ async function openUnclaimedModal() {
     btn.classList.toggle("btn-gold", active);
     btn.classList.toggle("btn-outline", !active);
   });
-  openModal("unclaimedModal");
   const tbl = document.getElementById("unclaimedTable");
   const emptyEl = document.getElementById("unclaimedEmptyState");
   if (tbl) tbl.classList.remove("hidden");
@@ -3442,12 +3833,30 @@ function renderUnclaimedTable() {
         </td>
         <td style="text-align:center;">${statusHtml}</td>
         <td style="text-align:center;">
-          <button class="btn btn-claim ok btn-sm" style="min-width:96px;font-weight:700;" onclick="confirmUnclaimedPickup(${w.id}, this)">✅ ยืนยัน</button>
+          <div class="unclaimed-row-actions">
+            <button class="btn btn-claim no btn-sm ${cs === "not_received" ? "active" : ""}" onclick="markUnclaimedNotReceived(${w.id})">📦 ยังไม่ได้มารับ</button>
+            <button class="btn btn-claim ok btn-sm" style="min-width:96px;font-weight:700;" onclick="confirmUnclaimedPickup(${w.id}, this)">✅ รับแล้ว</button>
+          </div>
         </td>
       </tr>`;
     })
     .join("");
   updateUnclaimedSelectionUI();
+}
+
+async function markUnclaimedNotReceived(winnerId) {
+  const w = (appState.winners || []).find((x) => x.id === winnerId);
+  try {
+    await apiFetch(`/api/winners/${winnerId}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ claim_status: "not_received" }),
+    });
+    await loadWinners();
+    showToast(`📦 บันทึกว่า ${w?.full_name || "ผู้โชคดี"} ยังไม่ได้มารับรางวัล`);
+  } catch (err) {
+    showToast(err.message || "บันทึกไม่สำเร็จ", true);
+  }
 }
 
 async function confirmUnclaimedPickup(winnerId, btnEl) {
@@ -3669,4 +4078,127 @@ async function quickChangeTheme(themeKey) {
   } catch (_) {}
   const t = THEMES.find((x) => x.key === themeKey);
   showToast(`เปลี่ยนธีมเป็น ${t ? t.label : themeKey} แล้ว`);
+}
+
+
+/* ==================== PUBLIC READ-ONLY WINNERS MODE ("ผู้ได้รับรางวัล (รอรับ)") ==================== */
+let publicWinnersPollTimer = null;
+let publicWinnersLastRev = null;
+let publicWinnersLastVersion = null;
+
+function openPublicWinnersMode() {
+  switchMode("public-winners");
+}
+
+function syncPublicWinnersHeader() {
+  const s = appState.settings || {};
+  const evEl = document.getElementById("pwEventName");
+  const orgEl = document.getElementById("pwOrgName");
+  const logoEl = document.getElementById("pwLogo");
+  if (evEl) evEl.textContent = s.event_name ? `🏆 ${s.event_name} — ผู้ได้รับรางวัล (รอรับ)` : "🏆 ผู้ได้รับรางวัล (รอรับ)";
+  if (orgEl) orgEl.textContent = s.org_name ? `${s.org_name} • ดูรายชื่อผู้โชคดีที่รอรับรางวัล (ดูได้อย่างเดียว)` : "แสดงรายชื่อผู้โชคดีที่ยังไม่ได้รับของรางวัล (ดูได้อย่างเดียว)";
+  if (logoEl) {
+    if (s.org_logo) {
+      logoEl.src = normalizeImgUrl(s.org_logo);
+      logoEl.classList.remove("hidden");
+    } else {
+      logoEl.classList.add("hidden");
+    }
+  }
+}
+
+async function refreshPublicWinners(showFeedback = false) {
+  try {
+    await loadWinners();
+    if (showFeedback) showToast("อัปเดตรายชื่อผู้ได้รับรางวัลล่าสุดแล้ว");
+  } catch (err) {
+    if (showFeedback) showToast("ไม่สามารถโหลดรายชื่อได้: " + (err.message || ""), true);
+  }
+}
+
+function startPublicWinnersLiveRefresh() {
+  stopPublicWinnersLiveRefresh();
+  publicWinnersLastRev = null;
+  publicWinnersLastVersion = null;
+  // Live SSE updates when a round finishes or admin updates claim status
+  startRemoteSubscription((snap) => {
+    if (!snap) return;
+    const revChanged = typeof snap.data_rev === "number" && snap.data_rev !== publicWinnersLastRev;
+    const verChanged = typeof snap.version === "number" && snap.version !== publicWinnersLastVersion;
+    const isFirst = publicWinnersLastRev === null;
+    publicWinnersLastRev = snap.data_rev;
+    publicWinnersLastVersion = snap.version;
+    if (!isFirst && (revChanged || (verChanged && snap.status !== "spinning"))) {
+      loadWinners().catch(() => {});
+    }
+  });
+  publicWinnersPollTimer = setInterval(() => {
+    const el = document.getElementById("publicWinnersMode");
+    if (!el || el.classList.contains("hidden")) {
+      stopPublicWinnersLiveRefresh();
+      return;
+    }
+    loadWinners().catch(() => {});
+  }, 4000);
+}
+
+function stopPublicWinnersLiveRefresh() {
+  if (publicWinnersPollTimer) {
+    clearInterval(publicWinnersPollTimer);
+    publicWinnersPollTimer = null;
+  }
+}
+
+function renderPublicWinnersBoard() {
+  const modeEl = document.getElementById("publicWinnersMode");
+  const grandEl = document.getElementById("pwGrandList");
+  const normalEl = document.getElementById("pwNormalList");
+  if (!modeEl || !grandEl || !normalEl) return;
+
+  const q = (document.getElementById("pwSearch")?.value || "").trim().toLowerCase();
+  const activeAll = (appState.winners || []).filter((w) => w.status !== "absent" && (w.claim_status || "pending") !== "received");
+  const filtered = activeAll.filter((w) => {
+    if (!q) return true;
+    const hay = `${w.full_name || ""} ${w.employee_id || ""} ${w.prize_name || ""} ${w.position || ""} ${w.department || ""}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  const grands = filtered.filter((w) => w.prize_type === "grand");
+  const normals = filtered.filter((w) => w.prize_type !== "grand");
+
+  const totEl = document.getElementById("pwTotalCount");
+  const gCnt = document.getElementById("pwGrandCount");
+  const nCnt = document.getElementById("pwNormalCount");
+  if (totEl) totEl.textContent = String(activeAll.length);
+  if (gCnt) gCnt.textContent = String(grands.length);
+  if (nCnt) nCnt.textContent = String(normals.length);
+
+  const renderCards = (list, emptyText) => {
+    if (!list.length) {
+      return `<div class="pw-empty">${escapeHtml(emptyText)}</div>`;
+    }
+    return list.map((w, idx) => {
+      const sub = formatPersonSubtitle(w);
+      const emp = w.employee_id ? `รหัส: ${w.employee_id}` : "";
+      const details = [emp, sub].filter(Boolean).join(" • ");
+      const isNotRec = (w.claim_status || "pending") === "not_received";
+      const badgeHtml = isNotRec
+        ? `<span class="pw-status-chip pw-chip-warn">ยังไม่ได้มารับ</span>`
+        : `<span class="pw-status-chip pw-chip-wait">รอรับรางวัล</span>`;
+      return `
+      <div class="pw-card">
+        <div class="pw-rank">#${idx + 1}</div>
+        <img class="pw-avatar" src="${escapeHtml(avatarUrl(w.photo_path))}" onerror="this.src='${DEFAULT_AVATAR}'" alt="" />
+        <div class="pw-info">
+          <div class="pw-name">${escapeHtml(w.full_name)}</div>
+          <div class="pw-prize">🎁 ${escapeHtml(w.prize_name)}</div>
+          ${details ? `<div class="pw-sub">${escapeHtml(details)}</div>` : ""}
+        </div>
+        <div class="pw-status-wrap">${badgeHtml}</div>
+      </div>`;
+    }).join("");
+  };
+
+  grandEl.innerHTML = renderCards(grands, q ? "ไม่พบผู้โชคดีรางวัลใหญ่ที่ตรงกับคำค้นหา" : "ยังไม่มีผู้โชคดีรางวัลใหญ่รอรับ");
+  normalEl.innerHTML = renderCards(normals, q ? "ไม่พบผู้โชคดีรางวัลธรรมดาที่ตรงกับคำค้นหา" : "ยังไม่มีผู้โชคดีรางวัลธรรมดารอรับ");
 }

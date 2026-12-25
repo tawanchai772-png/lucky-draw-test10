@@ -5,6 +5,7 @@ Full-stack Web Application: Backend + SQLite Database + Image Processing + Excel
 """
 
 import csv
+import html as _html_mod
 import hmac
 import http.cookies
 import datetime
@@ -66,12 +67,56 @@ REMOTE_STATE = {
 }
 
 
+AUDIT_SKIP = ("/api/remote/heartbeat", "/api/remote/reveal", "/api/remote-auth/", "/api/auth/status")
+
+
+def ensure_audit_table(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, ip TEXT, method TEXT, path TEXT)"
+    )
+
+
+def audit_write(method: str, path: str, ip: str) -> None:
+    try:
+        conn = get_db_connection()
+        try:
+            ensure_audit_table(conn)
+            conn.execute(
+                "INSERT INTO audit_log (at, ip, method, path) VALUES (?, ?, ?, ?)",
+                (now_iso(), ip, method, path),
+            )
+            conn.execute("DELETE FROM audit_log WHERE id NOT IN (SELECT id FROM audit_log ORDER BY id DESC LIMIT 2000)")
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
 def get_remote_snapshot() -> dict:
     now = time.time()
     with REMOTE_LOCK:
         snap = dict(REMOTE_STATE)
     snap["remote_connected"] = (now - snap.get("remote_last_seen", 0.0)) <= 8.0
+    # RESULT GATE: while the wheel is spinning nobody can read who won from the server
+    snap["winner_count"] = len(snap.get("winners") or [])
+    if snap.get("status") == "spinning":
+        snap["winners"] = []
+        snap["winners_hidden"] = True
+    else:
+        snap["winners_hidden"] = False
     return snap
+
+
+def spin_reveal_seconds() -> float:
+    conn = get_db_connection()
+    try:
+        s = get_all_settings(conn)
+    finally:
+        conn.close()
+    try:
+        return float(s.get("spin_seconds") or 5)
+    except Exception:
+        return 5.0
 
 def bump_data_rev() -> None:
     """Tell every connected screen (projector / phone) that winners or prizes changed in the back office."""
@@ -105,7 +150,7 @@ def refresh_remote_prize_snapshot() -> None:
                 REMOTE_STATE["prize"] = {
                     "id": pr["id"], "name": pr["name"], "prize_type": pr["prize_type"],
                     "quantity": pr["quantity"], "won_count": won_cnt, "remaining_count": remaining,
-                    "eligible_count": len(elig), "image_path": pr["image_path"] or "",
+                    "eligible_count": len(elig), "image_path": pr["image_path"] or "", "hide_name": bool(pr["hide_name"]) if "hide_name" in pr.keys() else False,
                 }
                 REMOTE_STATE["draw_count"] = max(1, min(REMOTE_STATE.get("draw_count") or 1, remaining or 1))
     finally:
@@ -121,6 +166,8 @@ DEFAULT_SETTINGS = {
     "spin_seconds": 5,
     "spin_sound": "tick",
     "page_title": "",
+    "last_backup_at": "",
+    "auto_backup": False,
     "favicon_url": "",
     "win_sound": "fanfare",
     "event_name": "งานเลี้ยงสังสรรค์ปีใหม่ ประจำปี 2569",
@@ -220,6 +267,10 @@ def init_db() -> None:
         try:
             # pending = not yet handled, received = prize handed over, not_received = did not come to collect
             conn.execute("ALTER TABLE winners ADD COLUMN claim_status TEXT NOT NULL DEFAULT 'pending'")
+        except sqlite3.OperationalError:
+            pass
+        try:
+            conn.execute("ALTER TABLE prizes ADD COLUMN hide_name INTEGER NOT NULL DEFAULT 0")
         except sqlite3.OperationalError:
             pass
         try:
@@ -845,6 +896,8 @@ OPERATOR_PREFIXES = (
 OP_COOKIE = "ld_op"
 OP_SESSIONS: dict[str, float] = {}
 PROTECTED_READ_PATHS = (
+    "/api/audit",
+    "/api/receipts",
     "/api/remote-pin",
     "/api/participants",
     "/api/winners/export",
@@ -1055,6 +1108,10 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
         pass
 
     def _send_json(self, data: dict | list, status: int = 200) -> None:
+        req = getattr(self, "_audit_req", None)
+        if req and 200 <= status < 300 and not req[1].startswith(AUDIT_SKIP):
+            audit_write(req[0], req[1], self._client_ip())
+            self._audit_req = None
         payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1113,6 +1170,54 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                     return self.send_error(HTTPStatus.NOT_FOUND)
                 ctype, _ = mimetypes.guess_type(str(file_path))
                 return self._send_bytes(file_path.read_bytes(), ctype or "application/octet-stream")
+
+            if path == "/api/receipts":
+                conn = get_db_connection()
+                try:
+                    rows = conn.execute(
+                        "SELECT full_name, employee_id, department, prize_name, won_at, claim_status FROM winners "
+                        "WHERE COALESCE(status, 'won') = 'won' ORDER BY id ASC"
+                    ).fetchall()
+                    s = get_all_settings(conn)
+                finally:
+                    conn.close()
+                esc = lambda v: _html_mod.escape(str(v or ""))
+                show_emp = any(str(r["employee_id"] or "").strip() for r in rows)
+                show_dept = any(str(r["department"] or "").strip() for r in rows)
+                head_cells = "<th>#</th><th>ชื่อ-นามสกุล</th>" + ("<th>รหัสพนักงาน</th>" if show_emp else "") \
+                    + ("<th>แผนก</th>" if show_dept else "") + "<th>รางวัล</th><th>ลายมือชื่อผู้รับ</th>"
+                body = "".join(
+                    f"<tr><td>{i+1}</td><td>{esc(r['full_name'])}</td>"
+                    + (f"<td>{esc(r['employee_id'])}</td>" if show_emp else "")
+                    + (f"<td>{esc(r['department'])}</td>" if show_dept else "")
+                    + f"<td>{esc(r['prize_name'])}</td><td class='sig'></td></tr>"
+                    for i, r in enumerate(rows)
+                )
+                page = f"""<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบรับของรางวัล</title>
+<style>
+body{{font-family:'Sarabun','Noto Sans Thai',sans-serif;margin:24px;color:#111}}
+h1{{font-size:20px;margin:0 0 4px}} .sub{{color:#555;margin-bottom:14px;font-size:13px}}
+table{{width:100%;border-collapse:collapse;font-size:13px}}
+th,td{{border:1px solid #999;padding:7px 8px;text-align:left;vertical-align:middle}}
+th{{background:#f1f1f1}} td.sig{{height:38px;width:190px}}
+@media print{{ body{{margin:10mm}} }}
+</style></head><body>
+<h1>ใบรับของรางวัล — {esc(s.get('event_name') or '')}</h1>
+<div class="sub">กรุณาลงลายมือชื่อเมื่อรับของรางวัลเรียบร้อย · รวม {len(rows)} รายการ</div>
+<table><thead><tr>{head_cells}</tr></thead>
+<tbody>{body}</tbody></table>
+<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),300));</script>
+</body></html>""".encode("utf-8")
+                return self._send_bytes(page, "text/html; charset=utf-8")
+
+            if path == "/api/audit":
+                conn = get_db_connection()
+                try:
+                    ensure_audit_table(conn)
+                    rows = conn.execute("SELECT at, ip, method, path FROM audit_log ORDER BY id DESC LIMIT 300").fetchall()
+                finally:
+                    conn.close()
+                return self._send_json({"items": [dict(r) for r in rows]})
 
             if path == "/api/health":
                 return self._send_json({"ok": True, "time": now_iso()})
@@ -1210,10 +1315,16 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                         """
                     ).fetchall()
                     prizes = []
+                    # winners of the round that is still spinning are stored already; they are not "announced" yet
+                    with REMOTE_LOCK:
+                        _spin_on = REMOTE_STATE.get("status") == "spinning"
+                        _spin_pid = REMOTE_STATE.get("prize_id")
+                        _spin_n = len(REMOTE_STATE.get("winners") or []) if _spin_on else 0
                     for r in rows:
                         qty = r["quantity"]
                         init_qty = (r["initial_quantity"] if "initial_quantity" in r.keys() and r["initial_quantity"] else qty)
                         won = r["won_count"]
+                        announced_won = max(0, won - _spin_n) if (_spin_on and _spin_pid == r["id"]) else won
                         elig = len(get_eligible_participants(conn, r["id"], r["prize_type"]))
                         prizes.append(
                             {
@@ -1224,11 +1335,13 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                                 "initial_quantity": init_qty,
                                 "added_quantity": max(0, qty - init_qty),
                                 "won_count": won,
+                                "revealed_count": announced_won,
                                 "remaining_count": max(0, qty - won),
                                 "eligible_count": elig,
                                 "image_path": r["image_path"] or "",
                                 "sort_order": r["sort_order"],
                                 "created_at": r["created_at"],
+                                "hide_name": bool(r["hide_name"]) if "hide_name" in r.keys() else False,
                             }
                         )
                     return self._send_json({"prizes": prizes})
@@ -1254,8 +1367,9 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                                 "quantity": pr["quantity"],
                                 "initial_quantity": (pr["initial_quantity"] if "initial_quantity" in pr.keys() and pr["initial_quantity"] else pr["quantity"]),
                                 "won_count": won_cnt,
+                                "revealed_count": (won_cnt - len(REMOTE_STATE.get("winners") or []) if (REMOTE_STATE.get("status") == "spinning" and REMOTE_STATE.get("prize_id") == pr["id"]) else won_cnt),
                                 "remaining_count": remaining,
-                                "image_path": pr["image_path"] or "",
+                                "image_path": pr["image_path"] or "", "hide_name": bool(pr["hide_name"]) if "hide_name" in pr.keys() else False,
                             },
                             "eligible": eligible,
                             "eligible_count": len(eligible),
@@ -1332,18 +1446,25 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                     wb = openpyxl.Workbook()
                     ws = wb.active
                     ws.title = "ประวัติผู้ได้รับรางวัล"
-                    headers = [
-                        "ลำดับ",
-                        "ชื่อรางวัล",
-                        "ประเภทรางวัล",
-                        "สถานะ",
-                        "สถานะการรับของรางวัล",
-                        "รหัสพนักงาน",
-                        "ชื่อ-นามสกุล",
-                        "ตำแหน่ง",
-                        "แผนก",
-                        "วันที่และเวลาที่ได้รับรางวัล",
-                    ]
+                    headers = ["ลำดับ", "ชื่อรางวัล", "ประเภทรางวัล", "สถานะ", "สถานะการรับของรางวัล",
+                               "รหัสพนักงาน", "ชื่อ-นามสกุล", "ตำแหน่ง", "แผนก", "วันที่และเวลาที่ได้รับรางวัล"]
+                    data_rows = []
+                    for idx, r in enumerate(rows, start=1):
+                        ptype_th = "รางวัลใหญ่ (Grand Prize)" if r["prize_type"] == "grand" else "รางวัลธรรมดา"
+                        st_label = "ไม่อยู่ / สละสิทธิ์" if (r["status"] if "status" in r.keys() else "won") == "absent" else "ได้รับรางวัล"
+                        claim_raw = (r["claim_status"] if "claim_status" in r.keys() and r["claim_status"] else "pending")
+                        claim_label = {"received": "รับแล้ว", "not_received": "ยังไม่ได้รับ"}.get(claim_raw, "รอดำเนินการ")
+                        if (r["status"] if "status" in r.keys() else "won") == "absent":
+                            claim_label = "-"
+                        data_rows.append([idx, r["prize_name"], ptype_th, st_label, claim_label,
+                                          r["employee_id"] or "", r["full_name"], r["position"] or "",
+                                          r["department"] or "", r["won_at"]])
+                    # ALWAYS keep: no., prize, name, date. Other columns only when at least one row has a value.
+                    always = {0, 1, 6, 9}
+                    keep = [i for i in range(len(headers))
+                            if i in always or any(str(row[i]).strip() not in ("", "-") for row in data_rows)]
+                    headers = [headers[i] for i in keep]
+                    data_rows = [[row[i] for i in keep] for row in data_rows]
                     ws.append(headers)
                     header_fill = PatternFill(start_color="1F1F2E", end_color="1F1F2E", fill_type="solid")
                     header_font = Font(color="FFD700", bold=True, size=12)
@@ -1352,28 +1473,8 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                         cell.fill = header_fill
                         cell.font = header_font
                         cell.alignment = Alignment(horizontal="center", vertical="center")
-
-                    for idx, r in enumerate(rows, start=1):
-                        ptype_th = "รางวัลใหญ่ (Grand Prize)" if r["prize_type"] == "grand" else "รางวัลธรรมดา"
-                        st_label = "ไม่อยู่ / สละสิทธิ์" if (r["status"] if "status" in r.keys() else "won") == "absent" else "ได้รับรางวัล"
-                        claim_raw = (r["claim_status"] if "claim_status" in r.keys() and r["claim_status"] else "pending")
-                        claim_label = {"received": "รับแล้ว", "not_received": "ยังไม่ได้รับ"}.get(claim_raw, "รอดำเนินการ")
-                        if (r["status"] if "status" in r.keys() else "won") == "absent":
-                            claim_label = "-"
-                        ws.append(
-                            [
-                                idx,
-                                r["prize_name"],
-                                ptype_th,
-                                st_label,
-                                claim_label,
-                                r["employee_id"] or "-",
-                                r["full_name"],
-                                r["position"] or "-",
-                                r["department"] or "-",
-                                r["won_at"],
-                            ]
-                        )
+                    for row in data_rows:
+                        ws.append(row)
 
                     for col in ws.columns:
                         max_len = max(len(str(c.value or "")) for c in col)
@@ -1417,10 +1518,45 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         try:
+            self._audit_req = ("POST", path)
             if self._handle_auth("POST", path):
                 return
             if self._deny_if_not_admin("POST", path):
                 return
+            if path == "/api/winners/undo-last":
+                with REMOTE_LOCK:
+                    last = REMOTE_STATE.get("last_round")
+                if not last or not last.get("ids"):
+                    return self._send_json({"error": "ไม่มีรอบล่าสุดให้ยกเลิก"}, status=409)
+                conn = get_db_connection()
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    conn.executemany("DELETE FROM winners WHERE id = ?", [(i,) for i in last["ids"]])
+                    conn.execute("COMMIT")
+                except Exception as e:
+                    conn.execute("ROLLBACK")
+                    return self._send_json({"error": str(e)}, status=500)
+                finally:
+                    conn.close()
+                with REMOTE_LOCK:
+                    REMOTE_STATE["last_round"] = None
+                    REMOTE_STATE["status"] = "ready"
+                    REMOTE_STATE["winners"] = []
+                refresh_remote_prize_snapshot()
+                bump_data_rev()
+                return self._send_json({"status": "undone", "removed": len(last["ids"]), "timestamp": now_iso()})
+
+            if path == "/api/remote/reveal":
+                with REMOTE_LOCK:
+                    st = REMOTE_STATE.get("status")
+                    started = REMOTE_STATE.get("spin_started_at", 0.0)
+                    round_winners = list(REMOTE_STATE.get("winners") or [])
+                if st != "spinning" or not round_winners:
+                    return self._send_json({"error": "ยังไม่มีผลให้เปิดในตอนนี้"}, status=409)
+                wait = started + spin_reveal_seconds() - time.time()
+                if wait > 0:
+                    return self._send_json({"error": "ยังไม่ถึงเวลาเปิดผล", "wait_seconds": round(wait, 2)}, status=425)
+                return self._send_json({"winners": round_winners, "status": "revealed"})
             if self._handle_pin_routes("POST", path):
                 return
             if self._deny_if_not_operator("POST", path):
@@ -1459,13 +1595,14 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                     elig = get_eligible_participants(conn, int(prize_id), pr["prize_type"])
                     pr_obj = {
                         "id": pr["id"],
+                        "hide_name": bool(pr["hide_name"]) if "hide_name" in pr.keys() else False,
                         "name": pr["name"],
                         "prize_type": pr["prize_type"],
                         "quantity": pr["quantity"],
                         "won_count": won_cnt,
                         "remaining_count": max(0, pr["quantity"] - won_cnt),
                         "eligible_count": len(elig),
-                        "image_path": pr["image_path"] or "",
+                        "image_path": pr["image_path"] or "", "hide_name": bool(pr["hide_name"]) if "hide_name" in pr.keys() else False,
                     }
                     draw_count = max(1, min(draw_count, pr_obj["remaining_count"] or 1))
                     with REMOTE_LOCK:
@@ -1524,6 +1661,11 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                 with REMOTE_LOCK:
                     if next_status == "announced":
                         REMOTE_STATE["status"] = "announced"
+                        REMOTE_STATE["last_round"] = {
+                            "ids": [w.get("winner_id") for w in (REMOTE_STATE.get("winners") or []) if w.get("winner_id")],
+                            "prize_id": REMOTE_STATE.get("prize_id"),
+                            "at": now_iso(),
+                        }
                     elif next_status == "idle" or not REMOTE_STATE.get("prize_id"):
                         REMOTE_STATE["status"] = "idle"
                         REMOTE_STATE["prize_id"] = None
@@ -1630,7 +1772,9 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                                 # Build shared spin sequence for synchronized animation on projector & mobile
                                 cands = list(filtered_elig)
                                 # Every eligible person once, shuffled (no repeats). The winners are chosen above, not here.
-                                _order = list(cands)
+                                # The people who won in THIS round must not appear as decoys (they would look like a repeat)
+                                _round_ids = {w["participant_id"] for w in winner_payloads}
+                                _order = [c for c in cands if c["id"] not in _round_ids]
                                 secrets.SystemRandom().shuffle(_order)
                                 spin_seq = [
                                     {
@@ -1652,7 +1796,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                                     "won_count": new_won,
                                     "remaining_count": new_rem,
                                     "eligible_count": max(0, len(filtered_elig) - len(winner_payloads)),
-                                    "image_path": pr["image_path"] or "",
+                                    "image_path": pr["image_path"] or "", "hide_name": bool(pr["hide_name"]) if "hide_name" in pr.keys() else False,
                                 }
                                 with REMOTE_LOCK:
                                     REMOTE_STATE["status"] = "spinning"
@@ -1995,12 +2139,13 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                         sort_order = conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM prizes").fetchone()[0]
                     else:
                         sort_order = max(1, int(order_raw))
+                    hide_name = 1 if body.get("hide_name") in (True, 1, "1", "true") else 0
                     cur = conn.execute(
                         """
-                        INSERT INTO prizes (name, prize_type, quantity, initial_quantity, image_path, sort_order, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        INSERT INTO prizes (name, prize_type, quantity, initial_quantity, image_path, sort_order, created_at, hide_name)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                         """,
-                        (name, prize_type, quantity, quantity, image_path, sort_order, ts),
+                        (name, prize_type, quantity, quantity, image_path, sort_order, ts, hide_name),
                     )
                     bump_data_rev()  # projector shows the new prize straight away, no refresh needed
                     return self._send_json({"id": cur.lastrowid, "status": "saved", "timestamp": ts}, status=201)
@@ -2475,6 +2620,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         try:
+            self._audit_req = ("PUT", path)
             if self._deny_if_not_admin("PUT", path):
                 return
             if self._handle_pin_routes("PUT", path):
@@ -2570,6 +2716,11 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
                     order_raw = body.get("sort_order")
                     if order_raw not in (None, ""):
                         conn.execute("UPDATE prizes SET sort_order = ? WHERE id = ?", (max(1, int(order_raw)), pr_id))
+                    if "hide_name" in body:
+                        conn.execute(
+                            "UPDATE prizes SET hide_name = ? WHERE id = ?",
+                            (1 if body.get("hide_name") in (True, 1, "1", "true") else 0, pr_id),
+                        )
                     conn.execute(
                         "UPDATE prizes SET name = ?, prize_type = ?, quantity = ?, image_path = ? WHERE id = ?",
                         (name, prize_type, quantity, image_path, pr_id),
@@ -2593,6 +2744,7 @@ class LuckyDrawHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         try:
+            self._audit_req = ("DELETE", path)
             if self._deny_if_not_admin("DELETE", path):
                 return
             conn = get_db_connection()
